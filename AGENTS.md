@@ -43,7 +43,10 @@
   - No filesystem, network, system clock, database, or external service dependencies.
   - Keep tests isolated and fast.
   - Use interface-based dependency inversion and constructor injection.
-  - Name tests by behaviour (e.g., `SyncGenerator_ProducesValidBurst_WhenGiven625LinePAL`).
+  - Name tests by behaviour in CamelCase without underscores (e.g.,
+    `TEST(SyncGeneratorTest, ProducesValidBurstWhenGiven625LinePal)`);
+    `google-readability-avoid-underscore-in-googletest-name` rejects
+    underscores in suite and test names.
 - Classification:
   - Classification follows the **directory**: sources under `tests/unit/` (and `tests/gui/unit/`) are labelled `unit`, those under `tests/functional/` (and `tests/gui/functional/`) are labelled `functional`. There is no list to update.
   - Use `functional` **only** when the objective cannot be met with a unit test.
@@ -124,7 +127,7 @@
 - Use inline comments **above** function declarations for purpose, parameters, and return values when non-obvious.
 - Explain the approach before complex algorithms.
 - Document rationale behind non-obvious decisions.
-- Use `// TODO: <description>`; avoid redundant comments.
+- Use `// TODO(<owner>): <description>` (required by `google-readability-todo`); avoid redundant comments.
 
 ---
 
@@ -161,12 +164,20 @@ Before starting a session:
   ```
 
 ## 8. Post-Session Nix Cleanup
-After completing a development session or task, perform the following steps to clean up the Nix store in the temporary profile:
+After completing a development session or task, remove the temporary profile
+directory created in §7:
 
   ```bash
-  nix-collect-garbage -d -p \$AI_AGENT_PROFILE
-  rm -rf \$AI_AGENT_PROFILE
+  rm -rf "\$(dirname "\$AI_AGENT_PROFILE")"
   ```
+
+- `nix-collect-garbage` cannot target a single profile (it has no `-p`
+  option); it always acts on the whole store.
+- To reclaim store space afterwards, `nix-store --gc` is optional and
+  store-wide; it deletes only unreferenced paths and keeps every profile
+  generation.
+- **Never** run `nix-collect-garbage -d`: it deletes old generations of every
+  profile on the machine, removing the user's rollback points.
 
 ---
 

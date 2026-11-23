@@ -14,6 +14,36 @@
         # commit hash is passed in as a version override instead.
         versionString = self.shortRev or self.dirtyShortRev or "0.1.0";
 
+        # Explicit source sets. A "path:" flake ref copies the whole working
+        # tree, including git-ignored build/, result and site/ directories; a
+        # stale build/CMakeCache.txt then breaks the CMake configure phase.
+        # Keep these lists in sync with what CMake and MkDocs actually read.
+        fs = pkgs.lib.fileset;
+        packageSrc = fs.toSource {
+          root = ./.;
+          fileset = fs.unions [
+            # The build-time clang-format gate (VIDEOSYNTH_ENABLE_CLANG_FORMAT)
+            # needs the repo style file; without it the fallback style fails.
+            ./.clang-format
+            ./CMakeLists.txt
+            ./include
+            ./src
+            ./tests
+            ./videosynth-assets
+            ./packaging
+            ./assets
+            ./scripts
+            ./projects
+          ];
+        };
+        docsSrc = fs.toSource {
+          root = ./.;
+          fileset = fs.unions [
+            ./mkdocs.yml
+            ./docs
+          ];
+        };
+
         # Python environment for the MkDocs documentation site. Uses the default
         # python3 so packages come from the binary cache: Hydra only builds the
         # default interpreter's package set, so pinning e.g. python312 forces
@@ -27,7 +57,7 @@
         videosynth-docs = pkgs.stdenv.mkDerivation {
           pname = "videosynth-docs";
           version = versionString;
-          src = self;
+          src = docsSrc;
 
           nativeBuildInputs = [ mkdocsPythonEnv ];
 
@@ -51,7 +81,7 @@
         packages.default = pkgs.stdenv.mkDerivation {
           pname = "videosynth";
           version = versionString;
-          src = self;
+          src = packageSrc;
 
           nativeBuildInputs = with pkgs; [
             cmake
