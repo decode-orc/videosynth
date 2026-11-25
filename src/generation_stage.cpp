@@ -793,17 +793,37 @@ bool PalMBurstEnabledForLine(std::size_t frame_index,
 using RenderedVitsLineMap =
     std::unordered_map<int, std::shared_ptr<const VitsRenderedLine>>;
 
-// Builds the project-wide VITS render state: every targeted frame line is
-// mapped to its rendered sample buffer. VITS are a project-level setting, so
-// the same set is applied to every frame regardless of section. A rendered
-// line is a pure function of (vits_type, line_samples, standard), so lines
-// sharing both share a single rendering and the whole map is frame-invariant.
+// Phase of a line's +(B-Y)/+U subcarrier axis at its 0H-relative first sample,
+// for the frame at the given colour sequence phase. It is the reference
+// picture chroma is modulated against (PictureChromaPhaseOffsetRad), so the
+// NTSC burst sits at 180° from it on every line (SMPTE 170M-2004 Section 10).
+double VitsSubcarrierReferencePhaseRad(
+    const generation_detail::SampledSynthesisContext& synth,
+    std::size_t sequence_phase, const LineTimingPrimitive& line) {
+  const auto line_index = static_cast<std::size_t>(line.line_number_1based - 1);
+  const std::size_t absolute_line_base =
+      (sequence_phase * static_cast<std::size_t>(synth.frame_samples)) +
+      static_cast<std::size_t>(synth.line_sample_offsets[line_index]);
+  return WrapPhaseRad(
+      SubcarrierPhaseRad(absolute_line_base) +
+      (kQuarterWaveRad * synth.line_lattice_delays[line_index]) +
+      PictureChromaPhaseOffsetRad(synth.standard, line));
+}
+
+// Builds the project-wide VITS render state: for each colour sequence phase,
+// every targeted frame line is mapped to its rendered sample buffer. VITS are
+// a project-level setting, so the same set is applied to every frame
+// regardless of section. Subcarrier-locked VITS chroma follows the line's
+// absolute subcarrier phase, like the burst, so a rendered line is a pure
+// function of (vits_type, line_samples, subcarrier reference phase); lines
+// sharing all three share a single rendering, and the whole state repeats
+// with the colour sequence.
 bool BuildRenderedVitsLines(
-    const std::vector<VitsInjection>& vits_set, Standard standard,
-    double sample_rate_hz, const std::vector<int>& line_sample_counts,
+    const std::vector<VitsInjection>& vits_set,
+    const generation_detail::SampledSynthesisContext& synth,
     const IVitsDefinitionProvider& vits_definition_provider,
-    const IVitsGenerator& vits_generator, RenderedVitsLineMap* out_lines,
-    std::string* error) {
+    const IVitsGenerator& vits_generator,
+    std::vector<RenderedVitsLineMap>* out_lines, std::string* error) {
   if (out_lines == nullptr) {
     if (error != nullptr) {
       *error = "Internal generation error: null VITS state output.";
@@ -811,13 +831,18 @@ bool BuildRenderedVitsLines(
     return false;
   }
 
-  out_lines->clear();
+  const Standard standard = synth.standard;
+  const std::size_t sequence_period = ColourSequencePeriodFrames(standard);
+  out_lines->assign(sequence_period, RenderedVitsLineMap{});
 
   std::unordered_map<std::string, VitsSynthesisPlan> plans;
-  // Keyed by "<vits_type>@<line_samples>" so a rendering is reused by every
-  // targeted line of the same length.
+  // Keyed by "<vits_type>@<line_samples>@<reference phase>" so a rendering is
+  // reused by every targeted line and sequence phase that matches all three.
   std::unordered_map<std::string, std::shared_ptr<const VitsRenderedLine>>
       renderings;
+  // Reference phases are quantised to this many steps per radian for the
+  // rendering key; far finer than any phase a 10-bit sample can resolve.
+  constexpr double kReferencePhaseKeyStepsPerRad = 1.0e9;
 
   for (const VitsInjection& injection : vits_set) {
     VitsSynthesisPlan* cached_plan = nullptr;
@@ -861,32 +886,40 @@ bool BuildRenderedVitsLines(
 
     for (int target_line : injection.target_lines) {
       const auto line_index = static_cast<std::size_t>(target_line - 1);
-      if (target_line < 1 || line_index >= line_sample_counts.size()) {
+      if (target_line < 1 || line_index >= synth.line_sample_counts.size() ||
+          line_index >= synth.frame_lines.size()) {
         continue;
       }
 
-      const int line_samples = line_sample_counts[line_index];
-      const std::string rendering_key =
-          injection.vits_type + "@" + std::to_string(line_samples);
-      auto rendering = renderings.find(rendering_key);
-      if (rendering == renderings.end()) {
-        auto rendered_line = std::make_shared<VitsRenderedLine>();
-        std::string render_error;
-        if (!vits_generator.RenderLine(*cached_plan, sample_rate_hz,
-                                       line_samples, rendered_line.get(),
-                                       &render_error)) {
-          if (error != nullptr) {
-            *error = render_error.empty()
-                         ? "Failed to render VITS line injection."
-                         : render_error;
+      const int line_samples = synth.line_sample_counts[line_index];
+      for (std::size_t sequence_phase = 0; sequence_phase < sequence_period;
+           ++sequence_phase) {
+        const double reference_phase_rad = VitsSubcarrierReferencePhaseRad(
+            synth, sequence_phase, synth.frame_lines[line_index]);
+        const std::string rendering_key =
+            injection.vits_type + "@" + std::to_string(line_samples) + "@" +
+            std::to_string(std::llround(reference_phase_rad *
+                                        kReferencePhaseKeyStepsPerRad));
+        auto rendering = renderings.find(rendering_key);
+        if (rendering == renderings.end()) {
+          auto rendered_line = std::make_shared<VitsRenderedLine>();
+          std::string render_error;
+          if (!vits_generator.RenderLine(*cached_plan, synth.sample_rate_hz,
+                                         line_samples, reference_phase_rad,
+                                         rendered_line.get(), &render_error)) {
+            if (error != nullptr) {
+              *error = render_error.empty()
+                           ? "Failed to render VITS line injection."
+                           : render_error;
+            }
+            return false;
           }
-          return false;
+          rendering =
+              renderings.emplace(rendering_key, std::move(rendered_line)).first;
         }
-        rendering =
-            renderings.emplace(rendering_key, std::move(rendered_line)).first;
-      }
 
-      (*out_lines)[target_line] = rendering->second;
+        (*out_lines)[sequence_phase][target_line] = rendering->second;
+      }
     }
   }
 
@@ -965,7 +998,8 @@ struct GenerationStage::SynthesisResources {
   // undeviated subcarrier.
   std::array<std::array<std::vector<SampleFixed>, 2>, 2> secam_neutral_chroma;
   std::array<std::vector<const SampleFixed*>, 2> secam_neutral_chroma_lines;
-  RenderedVitsLineMap vits_lines;
+  // Rendered VITS lines, indexed by colour sequence phase.
+  std::vector<RenderedVitsLineMap> vits_lines;
   std::unique_ptr<VbiWaveformRenderer> vbi_renderer;
 
   // Per-line workspaces for clean-frame synthesis, sized to the active window
@@ -1223,9 +1257,7 @@ bool GenerationStage::SynthesisResourceCache::Build(
           : std::vector<generation_detail::PilotBurstLine>{};
 
   std::string vits_error;
-  if (!BuildRenderedVitsLines(project.line_injections.vits, standard,
-                              out->timing.sample_rate_4fsc_hz,
-                              out->synth.line_sample_counts,
+  if (!BuildRenderedVitsLines(project.line_injections.vits, out->synth,
                               vits_definition_provider, vits_generator,
                               &out->vits_lines, &vits_error)) {
     errors->push_back(vits_error.empty()
@@ -2476,8 +2508,10 @@ void GenerationStage::SynthesiseTemplate(
       }
     }
 
-    const auto vits_line = resources.vits_lines.find(line.line_number_1based);
-    if (vits_line != resources.vits_lines.end()) {
+    const RenderedVitsLineMap& phase_vits_lines =
+        resources.vits_lines[sequence_phase];
+    const auto vits_line = phase_vits_lines.find(line.line_number_1based);
+    if (vits_line != phase_vits_lines.end()) {
       const VitsRenderedLine& rendered_line = *vits_line->second;
       for (int sample_offset = 0; sample_offset < line_samples;
            ++sample_offset) {

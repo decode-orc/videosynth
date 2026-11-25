@@ -110,7 +110,7 @@ VitsRenderedLine RenderCatalogType(Standard standard,
 
   VitsRenderedLine rendered;
   EXPECT_TRUE(generator.RenderLine(plan, timing.sample_rate_4fsc_hz,
-                                   timing.samples_per_line_4fsc, &rendered,
+                                   timing.samples_per_line_4fsc, 0.0, &rendered,
                                    &error))
       << error;
   return rendered;
@@ -164,7 +164,7 @@ TEST(VitsGeneratorTest, RendersColourBarWithinWindow) {
   std::string error;
   ASSERT_TRUE(generator.BuildSynthesisPlan(definition, &plan, &error));
   ASSERT_TRUE(generator.RenderLine(plan, timing.sample_rate_4fsc_hz,
-                                   timing.samples_per_line_4fsc, &rendered,
+                                   timing.samples_per_line_4fsc, 0.0, &rendered,
                                    &error));
 
   EXPECT_NEAR(
@@ -200,7 +200,7 @@ TEST(VitsGeneratorTest, RendersSinSquaredPulseWithCenterPeak) {
   std::string error;
   ASSERT_TRUE(generator.BuildSynthesisPlan(definition, &plan, &error));
   ASSERT_TRUE(generator.RenderLine(plan, timing.sample_rate_4fsc_hz,
-                                   timing.samples_per_line_4fsc, &rendered,
+                                   timing.samples_per_line_4fsc, 0.0, &rendered,
                                    &error));
 
   EXPECT_NEAR(
@@ -237,13 +237,117 @@ TEST(VitsGeneratorTest, RendersBurstWithResolvedFrequencyAndPhase) {
   std::string error;
   ASSERT_TRUE(generator.BuildSynthesisPlan(definition, &plan, &error));
   ASSERT_TRUE(generator.RenderLine(plan, timing.sample_rate_4fsc_hz,
-                                   timing.samples_per_line_4fsc, &rendered,
+                                   timing.samples_per_line_4fsc, 0.0, &rendered,
                                    &error));
 
   const double amplitude =
       CorrelateAmplitude(rendered.c_samples_mv, timing.sample_rate_4fsc_hz,
                          14.0, 22.0, 1000000.0, kPi / 2.0);
   EXPECT_NEAR(amplitude, 210.0, 20.0);
+}
+
+// Phase of a carrier against sin(2*pi*f*n/fs), with n the line sample index.
+double CarrierPhaseAgainstLineStart(const std::vector<SampleFixed>& samples,
+                                    double sample_rate_hz, double start_us,
+                                    double end_us, double frequency_hz) {
+  const int start =
+      static_cast<int>(std::lround((start_us * 1.0e-6) * sample_rate_hz));
+  const int end =
+      static_cast<int>(std::lround((end_us * 1.0e-6) * sample_rate_hz));
+  double sum_sin = 0.0;
+  double sum_cos = 0.0;
+  for (int i = start; i < end; ++i) {
+    const double wt =
+        2.0 * kPi * frequency_hz * static_cast<double>(i) / sample_rate_hz;
+    const double value =
+        SampleFixedToMillivolts(samples[static_cast<std::size_t>(i)]);
+    sum_sin += value * std::sin(wt);
+    sum_cos += value * std::cos(wt);
+  }
+  return std::atan2(sum_cos, sum_sin);
+}
+
+double WrappedPhaseDifference(double a_rad, double b_rad) {
+  return std::remainder(a_rad - b_rad, 2.0 * kPi);
+}
+
+VitsDefinition MakeLockedBurstDefinition(double phase_deg) {
+  VitsDefinition definition = MakeDefinition(Standard::kNtsc);
+  definition.primitives.push_back(VitsPrimitiveDefinition{
+      .id = "locked-burst",
+      .primitive_type = VitsPrimitiveType::kBurst,
+      .signal_component = VitsSignalComponent::kC,
+      .combine_mode = VitsCombineMode::kAdd,
+      .start_us = 12.0,
+      .end_us = 30.0,
+      .rise_time_us = 0.20,
+      .level_or_amplitude = 20.0,
+      .subcarrier_lock_multiple = 1.0,
+      .phase_deg = phase_deg,
+  });
+  definition.render_order = {"locked-burst"};
+  return definition;
+}
+
+TEST(VitsGeneratorTest, SubcarrierLockedBurstFollowsReferencePhase) {
+  // A locked primitive's phase_deg is measured from the line's subcarrier
+  // reference, so the rendered carrier moves with the reference handed in.
+  const TimingConstants timing = GetTimingConstants(Standard::kNtsc);
+  const double subcarrier_hz = timing.sample_rate_4fsc_hz / 4.0;
+  constexpr double kPhaseDeg = 180.0;
+
+  VitsGenerator generator;
+  VitsSynthesisPlan plan;
+  std::string error;
+  ASSERT_TRUE(generator.BuildSynthesisPlan(MakeLockedBurstDefinition(kPhaseDeg),
+                                           &plan, &error));
+
+  for (const double reference_rad : {0.0, kPi / 2.0, kPi, 1.0}) {
+    VitsRenderedLine rendered;
+    ASSERT_TRUE(generator.RenderLine(plan, timing.sample_rate_4fsc_hz,
+                                     timing.samples_per_line_4fsc,
+                                     reference_rad, &rendered, &error));
+    const double measured = CarrierPhaseAgainstLineStart(
+        rendered.c_samples_mv, timing.sample_rate_4fsc_hz, 14.0, 28.0,
+        subcarrier_hz);
+    EXPECT_NEAR(WrappedPhaseDifference(
+                    measured, reference_rad + (kPhaseDeg * kPi / 180.0)),
+                0.0, 0.02)
+        << "reference " << reference_rad;
+  }
+}
+
+TEST(VitsGeneratorTest, FreeRunningBurstIgnoresSubcarrierReferencePhase) {
+  const TimingConstants timing = GetTimingConstants(Standard::kNtsc);
+
+  VitsDefinition definition = MakeDefinition(Standard::kNtsc);
+  definition.primitives.push_back(VitsPrimitiveDefinition{
+      .id = "multiburst-packet",
+      .primitive_type = VitsPrimitiveType::kBurst,
+      .signal_component = VitsSignalComponent::kC,
+      .combine_mode = VitsCombineMode::kAdd,
+      .start_us = 12.0,
+      .end_us = 24.0,
+      .rise_time_us = 0.20,
+      .level_or_amplitude = 25.0,
+      .frequency_mhz = 1.0,
+  });
+  definition.render_order = {"multiburst-packet"};
+
+  VitsGenerator generator;
+  VitsSynthesisPlan plan;
+  std::string error;
+  ASSERT_TRUE(generator.BuildSynthesisPlan(definition, &plan, &error));
+
+  VitsRenderedLine unreferenced;
+  VitsRenderedLine referenced;
+  ASSERT_TRUE(generator.RenderLine(plan, timing.sample_rate_4fsc_hz,
+                                   timing.samples_per_line_4fsc, 0.0,
+                                   &unreferenced, &error));
+  ASSERT_TRUE(generator.RenderLine(plan, timing.sample_rate_4fsc_hz,
+                                   timing.samples_per_line_4fsc, 1.0,
+                                   &referenced, &error));
+  EXPECT_EQ(unreferenced.c_samples_mv, referenced.c_samples_mv);
 }
 
 TEST(VitsGeneratorTest, RendersStaircaseWithAscendingStepLevels) {
@@ -269,7 +373,7 @@ TEST(VitsGeneratorTest, RendersStaircaseWithAscendingStepLevels) {
   std::string error;
   ASSERT_TRUE(generator.BuildSynthesisPlan(definition, &plan, &error));
   ASSERT_TRUE(generator.RenderLine(plan, timing.sample_rate_4fsc_hz,
-                                   timing.samples_per_line_4fsc, &rendered,
+                                   timing.samples_per_line_4fsc, 0.0, &rendered,
                                    &error));
 
   const double step1 =
@@ -327,7 +431,7 @@ TEST(VitsGeneratorTest, AppliesAddAndReplaceCompositionSemantics) {
   std::string error;
   ASSERT_TRUE(generator.BuildSynthesisPlan(definition, &plan, &error));
   ASSERT_TRUE(generator.RenderLine(plan, timing.sample_rate_4fsc_hz,
-                                   timing.samples_per_line_4fsc, &rendered,
+                                   timing.samples_per_line_4fsc, 0.0, &rendered,
                                    &error));
 
   EXPECT_NEAR(
@@ -388,7 +492,7 @@ TEST(VitsGeneratorTest, AppliesParallelCompositeDeltasFromSharedBaseline) {
   std::string error;
   ASSERT_TRUE(generator.BuildSynthesisPlan(definition, &plan, &error));
   ASSERT_TRUE(generator.RenderLine(plan, timing.sample_rate_4fsc_hz,
-                                   timing.samples_per_line_4fsc, &rendered,
+                                   timing.samples_per_line_4fsc, 0.0, &rendered,
                                    &error));
 
   EXPECT_NEAR(
@@ -442,7 +546,7 @@ TEST(VitsGeneratorTest, AppliesSerialCrossfadeTransitionPolicyAtBoundary) {
   std::string error;
   ASSERT_TRUE(generator.BuildSynthesisPlan(definition, &plan, &error));
   ASSERT_TRUE(generator.RenderLine(plan, timing.sample_rate_4fsc_hz,
-                                   timing.samples_per_line_4fsc, &rendered,
+                                   timing.samples_per_line_4fsc, 0.0, &rendered,
                                    &error));
 
   const double zone1_abs = WindowAbsMean(

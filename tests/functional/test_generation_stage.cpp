@@ -145,7 +145,8 @@ class FakeVitsGenerator final : public IVitsGenerator {
   }
 
   bool RenderLine(const VitsSynthesisPlan& plan, double sample_rate_hz,
-                  int sample_count, VitsRenderedLine* out_line,
+                  int sample_count, double /*subcarrier_reference_phase_rad*/,
+                  VitsRenderedLine* out_line,
                   std::string* error) const override {
     if (out_line == nullptr) {
       if (error != nullptr) {
@@ -548,6 +549,69 @@ TEST(GenerationStageTimingTest,
 
   EXPECT_GT(WindowMeanMillivolts(y, line17 + start, line17 + end), 150.0);
   EXPECT_LT(WindowMeanMillivolts(y, line19 + start, line19 + end), 10.0);
+}
+
+// Phase of a line window's subcarrier against the absolute 4fsc lattice:
+// returns phi for c[n] ~ A sin((pi/2) n + phi).
+double LatticeChromaPhaseRad(const std::vector<SampleFixed>& c_mv, int start,
+                             int end) {
+  constexpr double kPi = 3.14159265358979323846;
+  double sum_sin = 0.0;
+  double sum_cos = 0.0;
+  for (int i = start; i < end; ++i) {
+    const double wt = (kPi / 2.0) * static_cast<double>(i % 4);
+    const double value =
+        SampleFixedToMillivolts(c_mv[static_cast<std::size_t>(i)]);
+    sum_sin += value * std::sin(wt);
+    sum_cos += value * std::cos(wt);
+  }
+  return std::atan2(sum_cos, sum_sin);
+}
+
+TEST(GenerationStageTimingTest, NtscVirsChromaIsLockedToBurstOnEveryLine) {
+  // FCC 73-699: the VIRS chrominance reference is at burst phase. NTSC lines
+  // hold 227.5 subcarrier cycles, so a line-relative oscillator would flip
+  // 180° against the burst on alternate lines and frames.
+  constexpr double kPi = 3.14159265358979323846;
+  constexpr int kFrames = 2;
+  Project project = MakeProject(Standard::kNtsc, kFrames);
+  VitsInjection injection;
+  injection.vits_type = "virs";
+  injection.target_lines = {19, 20, 282, 283};
+  project.line_injections.vits.push_back(injection);
+
+  GenerationStage generation;
+  std::vector<std::string> errors;
+  std::vector<SampleFixed> y;
+  std::vector<SampleFixed> c;
+  ASSERT_TRUE(generation.Generate(project, &y, &c, &errors));
+  ASSERT_TRUE(errors.empty());
+
+  const TimingConstants ntsc = GetTimingConstants(Standard::kNtsc);
+  const int frame_samples = SamplesPerFrame4fsc(Standard::kNtsc);
+  const int burst_start =
+      BurstStartSamples(Standard::kNtsc, ntsc.sample_rate_4fsc_hz);
+  const int burst_end =
+      BurstEndSamples(Standard::kNtsc, ntsc.sample_rate_4fsc_hz);
+  // Inside the VIRS chroma reference (10.10-34.50 µs), clear of its ramps.
+  const int virs_start =
+      static_cast<int>(std::lround(ntsc.sample_rate_4fsc_hz * 14.0e-6));
+  const int virs_end =
+      static_cast<int>(std::lround(ntsc.sample_rate_4fsc_hz * 30.0e-6));
+  constexpr double kToleranceRad = 2.0 * kPi / 180.0;
+
+  for (int frame = 0; frame < kFrames; ++frame) {
+    for (const int line_1based : injection.target_lines) {
+      const int line_start = (frame * frame_samples) +
+                             ((line_1based - 1) * ntsc.samples_per_line_4fsc);
+      const double burst_phase = LatticeChromaPhaseRad(
+          c, line_start + burst_start, line_start + burst_end);
+      const double virs_phase = LatticeChromaPhaseRad(
+          c, line_start + virs_start, line_start + virs_end);
+      EXPECT_LT(WrappedPhaseDeltaAbs(burst_phase, virs_phase), kToleranceRad)
+          << "frame " << frame << " line " << line_1based;
+    }
+  }
 }
 
 TEST(GenerationStageTimingTest,

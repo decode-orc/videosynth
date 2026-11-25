@@ -56,11 +56,17 @@ class IVitsGenerator {
                                   VitsSynthesisPlan* out_plan,
                                   std::string* error) const = 0;
 
+  // subcarrier_reference_phase_rad is the phase of the line's +(B-Y)/+U
+  // subcarrier axis at its first sample; subcarrier-locked primitives are
+  // rendered relative to it.
+  //
   // Ownership: out_line and error are output parameters. The caller owns
   // the pointed-to memory and must ensure the pointers are valid (non-null).
   // The implementation writes to these locations but does not take ownership.
   virtual bool RenderLine(const VitsSynthesisPlan& plan, double sample_rate_hz,
-                          int sample_count, VitsRenderedLine* out_line,
+                          int sample_count,
+                          double subcarrier_reference_phase_rad,
+                          VitsRenderedLine* out_line,
                           std::string* error) const = 0;
 };
 
@@ -88,13 +94,19 @@ class VitsGenerator final : public IVitsGenerator {
   //   plan: The synthesis plan built by BuildSynthesisPlan.
   //   sample_rate_hz: The output sample rate in Hz.
   //   sample_count: Number of samples to render for this line.
+  //   subcarrier_reference_phase_rad: Phase of the line's +(B-Y)/+U
+  //     subcarrier axis at sample 0. A subcarrier-locked primitive renders
+  //     sin(reference + 2*pi*f*n/fs + phase_deg), so phase_deg follows the
+  //     vectorscope convention (NTSC burst at 180°) and its phase relative to
+  //     the burst is the same on every line. Free-running primitives ignore it.
   //   out_line: Output pointer for the rendered line data.
   //   error: Output pointer for any error message.
   //
   // Returns:
   //   true on success, false on any error.
   bool RenderLine(const VitsSynthesisPlan& plan, double sample_rate_hz,
-                  int sample_count, VitsRenderedLine* out_line,
+                  int sample_count, double subcarrier_reference_phase_rad,
+                  VitsRenderedLine* out_line,
                   std::string* error) const override;
 };
 

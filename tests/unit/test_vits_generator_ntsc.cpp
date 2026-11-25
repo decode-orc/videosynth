@@ -38,7 +38,7 @@ VitsRenderedLine RenderCatalogType(const std::string& vits_type) {
 
   VitsRenderedLine rendered;
   EXPECT_TRUE(generator.RenderLine(plan, timing.sample_rate_4fsc_hz,
-                                   timing.samples_per_line_4fsc, &rendered,
+                                   timing.samples_per_line_4fsc, 0.0, &rendered,
                                    &error))
       << error;
 

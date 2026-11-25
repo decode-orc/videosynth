@@ -67,6 +67,29 @@ double CarrierPhase(double frequency_hz, double phase_radians, int sample_index,
   return (2.0 * kPi * frequency_hz * t) + phase_radians;
 }
 
+// Carrier phase of a burst or composite-pulse primitive at a line sample.
+//
+// A subcarrier-locked primitive runs from the line's first sample and is
+// offset by the subcarrier reference phase, so its phase_deg is measured from
+// the line's +(B-Y)/+U subcarrier axis (vectorscope convention: NTSC burst at
+// 180°). Every line then carries the same phase relative to its burst, even
+// though NTSC lines hold a half-integer number of subcarrier cycles. A
+// free-running primitive (explicit frequency) starts at its own first sample.
+double PrimitiveCarrierPhase(const VitsPlannedPrimitive& primitive,
+                             int sample_index, int primitive_start,
+                             double sample_rate_hz,
+                             double subcarrier_reference_phase_rad) {
+  const double lock_multiple = primitive.definition.subcarrier_lock_multiple;
+  if (lock_multiple > 0.0) {
+    return CarrierPhase(primitive.resolved_frequency_hz,
+                        primitive.phase_radians +
+                            (lock_multiple * subcarrier_reference_phase_rad),
+                        sample_index, sample_rate_hz);
+  }
+  return CarrierPhase(primitive.resolved_frequency_hz, primitive.phase_radians,
+                      sample_index - primitive_start, sample_rate_hz);
+}
+
 double SinSquaredEnvelope(int relative_index, int width_samples) {
   if (relative_index < 0 || relative_index >= width_samples ||
       width_samples <= 1) {
@@ -80,8 +103,9 @@ double SinSquaredEnvelope(int relative_index, int width_samples) {
 }
 
 bool ApplyPrimitive(const VitsPlannedPrimitive& primitive,
-                    double sample_rate_hz, std::vector<SampleFixed>* samples,
-                    std::string* error) {
+                    double sample_rate_hz,
+                    double subcarrier_reference_phase_rad,
+                    std::vector<SampleFixed>* samples, std::string* error) {
   if (samples == nullptr) {
     if (error != nullptr) {
       *error = "Primitive rendering target buffer is null.";
@@ -116,13 +140,9 @@ bool ApplyPrimitive(const VitsPlannedPrimitive& primitive,
       case VitsPrimitiveType::kBurst: {
         const double envelope =
             ShapedGateEnvelope(relative_index, width_samples, ramp_samples);
-        const int oscillator_sample_index =
-            primitive.definition.subcarrier_lock_multiple > 0.0
-                ? sample_index
-                : (sample_index - start);
-        const double phase = CarrierPhase(
-            primitive.resolved_frequency_hz, primitive.phase_radians,
-            oscillator_sample_index, sample_rate_hz);
+        const double phase = PrimitiveCarrierPhase(
+            primitive, sample_index, start, sample_rate_hz,
+            subcarrier_reference_phase_rad);
         target_mv = primitive.dc_offset_mv + (primitive.level_or_amplitude_mv *
                                               envelope * std::sin(phase));
         break;
@@ -137,13 +157,9 @@ bool ApplyPrimitive(const VitsPlannedPrimitive& primitive,
       case VitsPrimitiveType::kCompositePulse: {
         const double envelope =
             SinSquaredEnvelope(relative_index, width_samples);
-        const int oscillator_sample_index =
-            primitive.definition.subcarrier_lock_multiple > 0.0
-                ? sample_index
-                : (sample_index - start);
-        const double phase = CarrierPhase(
-            primitive.resolved_frequency_hz, primitive.phase_radians,
-            oscillator_sample_index, sample_rate_hz);
+        const double phase = PrimitiveCarrierPhase(
+            primitive, sample_index, start, sample_rate_hz,
+            subcarrier_reference_phase_rad);
         target_mv = primitive.dc_offset_mv + (primitive.level_or_amplitude_mv *
                                               envelope * std::sin(phase));
         break;
@@ -353,16 +369,20 @@ void ApplyGateEnvelopeOverlapCorrections(VitsSynthesisPlan* plan) {
 }
 
 bool ApplyNode(const VitsSynthesisPlan& plan, const std::string& id,
-               double sample_rate_hz, std::vector<SampleFixed>* y_samples,
+               double sample_rate_hz, double subcarrier_reference_phase_rad,
+               std::vector<SampleFixed>* y_samples,
                std::vector<SampleFixed>* c_samples, std::string* error);
 
 bool ApplyComposite(const VitsSynthesisPlan& plan,
                     const VitsCompositeDefinition& composite,
-                    double sample_rate_hz, std::vector<SampleFixed>* y_samples,
+                    double sample_rate_hz,
+                    double subcarrier_reference_phase_rad,
+                    std::vector<SampleFixed>* y_samples,
                     std::vector<SampleFixed>* c_samples, std::string* error) {
   if (composite.mode == VitsCompositeMode::kSerial) {
     for (const std::string& child_id : composite.children) {
-      if (!ApplyNode(plan, child_id, sample_rate_hz, y_samples, c_samples,
+      if (!ApplyNode(plan, child_id, sample_rate_hz,
+                     subcarrier_reference_phase_rad, y_samples, c_samples,
                      error)) {
         return false;
       }
@@ -378,7 +398,8 @@ bool ApplyComposite(const VitsSynthesisPlan& plan,
   for (const std::string& child_id : composite.children) {
     std::vector<SampleFixed> child_y = baseline_y;
     std::vector<SampleFixed> child_c = baseline_c;
-    if (!ApplyNode(plan, child_id, sample_rate_hz, &child_y, &child_c, error)) {
+    if (!ApplyNode(plan, child_id, sample_rate_hz,
+                   subcarrier_reference_phase_rad, &child_y, &child_c, error)) {
       return false;
     }
 
@@ -394,19 +415,22 @@ bool ApplyComposite(const VitsSynthesisPlan& plan,
 }
 
 bool ApplyNode(const VitsSynthesisPlan& plan, const std::string& id,
-               double sample_rate_hz, std::vector<SampleFixed>* y_samples,
+               double sample_rate_hz, double subcarrier_reference_phase_rad,
+               std::vector<SampleFixed>* y_samples,
                std::vector<SampleFixed>* c_samples, std::string* error) {
   if (const VitsPlannedPrimitive* primitive = FindPrimitive(plan, id)) {
     std::vector<SampleFixed>* target =
         primitive->definition.signal_component == VitsSignalComponent::kY
             ? y_samples
             : c_samples;
-    return ApplyPrimitive(*primitive, sample_rate_hz, target, error);
+    return ApplyPrimitive(*primitive, sample_rate_hz,
+                          subcarrier_reference_phase_rad, target, error);
   }
 
   if (const VitsCompositeDefinition* composite = FindComposite(plan, id)) {
-    return ApplyComposite(plan, *composite, sample_rate_hz, y_samples,
-                          c_samples, error);
+    return ApplyComposite(plan, *composite, sample_rate_hz,
+                          subcarrier_reference_phase_rad, y_samples, c_samples,
+                          error);
   }
 
   if (error != nullptr) {
@@ -464,6 +488,7 @@ bool VitsGenerator::BuildSynthesisPlan(const VitsDefinition& definition,
 
 bool VitsGenerator::RenderLine(const VitsSynthesisPlan& plan,
                                double sample_rate_hz, int sample_count,
+                               double subcarrier_reference_phase_rad,
                                VitsRenderedLine* out_line,
                                std::string* error) const {
   if (out_line == nullptr) {
@@ -491,7 +516,8 @@ bool VitsGenerator::RenderLine(const VitsSynthesisPlan& plan,
                                 MillivoltsToSampleFixed(0.0));
 
   for (const std::string& node_id : plan.render_order) {
-    if (!ApplyNode(plan, node_id, sample_rate_hz, &out_line->y_samples_mv,
+    if (!ApplyNode(plan, node_id, sample_rate_hz,
+                   subcarrier_reference_phase_rad, &out_line->y_samples_mv,
                    &out_line->c_samples_mv, error)) {
       return false;
     }
