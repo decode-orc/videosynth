@@ -226,6 +226,10 @@ Two VITS entries target the same frame line. Each line can carry one thing.
 
 A programme-area code in a lead-in section. Check the [compatibility matrices](../user-manual/laserdisc.md#which-codes-go-where) and move the code to the right section.
 
+### `fm_picture_number start_value is only allowed in 'programme_area' sections`
+
+A `start_value` on an `fm_picture_number` code in a lead-in or lead-out. Those numbers are fixed by IEC 60857 §10.2.3: 0 in the lead-in, and the last programme picture number in the lead-out. Remove the `start_value` and keep the code, or move the `start_value` to the first programme-area section.
+
 ### `picture_number start_value must be in the range 0-99999 for PAL; got 100000`
 
 Picture numbers are capped at 99,999 (PAL) and 79,999 (NTSC and PAL-M). Only `start_value` is checked, so keep the numbers the disc will reach within the limit too. Lower the `start_value` or split the section.

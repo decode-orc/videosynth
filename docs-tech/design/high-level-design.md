@@ -1620,7 +1620,7 @@ Valid `vits_type` values depend on the active video standard. PAL types must onl
 | `ntc7-combination` | NTC-7 combination insertion test signal, EIA RS-498 / SMPTE RP 168 (VBI line 280, field 2). | [NTSC VITS Definitions](../analogue-video-specifications/docs/video_metadata/VITS/NTSC-VITS.md)        |
 | `fcc-multiburst`   | FCC multi-burst insertion test signal, FCC Part 73 / EIA RS-498 (VBI line 18, field 1).    | [NTSC VITS Definitions](../analogue-video-specifications/docs/video_metadata/VITS/NTSC-VITS.md)         |
 | `fcc-composite`    | FCC composite insertion test signal, FCC Part 73 / EIA RS-498 (VBI line 281, field 2).     | [NTSC VITS Definitions](../analogue-video-specifications/docs/video_metadata/VITS/NTSC-VITS.md)         |
-| `virs`             | Video Index Reference Signal, SMPTE RP 168 / EIA RS-498. Format identification and level calibration aid for NTSC recordings. | [NTSC VITS Definitions](../analogue-video-specifications/docs/video_metadata/VITS/NTSC-VITS.md) |
+| `virs`             | Vertical Interval Reference signal, FCC 73-699 / CCIR Rec. 314-4 as drawn in IEC 60857 Figure 6b: 70 IRE pedestal with 40 IRE p-p chroma at burst phase (12–36 µs), 50 IRE luminance reference (36–48 µs), 7.5 IRE black reference (48–60 µs), then blanking. Mandatory on NTSC laserdisc lines 19/282 (IEC 60857 §9.1.3). | [NTSC VITS Definitions](../analogue-video-specifications/docs/video_metadata/VITS/NTSC-VITS.md) |
 
 
 ##### **Example**
@@ -1752,7 +1752,7 @@ These five keys are the complete accepted set; any other key in a `codes[]` entr
 | `chapter_number`   | `8X₁X₂DDD`       | Chapter identifier (0–79); uses the optional `chapter` field.                                          |
 | `programme_status` | `8DC/BAX₃X₄X₅`   | Audio/video channel use identification per Appendix C; requires `programme_status` field.             |
 | `users_code`       | `8X₁DX₃X₄X₅`    | Optional user identification; lead-in/lead-out only; requires `users_code` field.                     |
-| `fm_picture_number`| (40-bit FM)      | **NTSC/PAL-M only.** 40-bit FM coded picture number on lines 10/273; auto-increments alongside `picture_number`. |
+| `fm_picture_number`| (40-bit FM)      | **NTSC/PAL-M only.** 40-bit FM coded picture number on lines 10/273 in all three disc areas (IEC 60857 §10.2.3): 0 in the lead-in, auto-increments alongside `picture_number` in the programme area, frozen on the last programme number in the lead-out. `start_value` only in the programme area. |
 | `fm_white_flag`    | (100 IRE white)  | **NTSC/PAL-M only.** White flag on line 11 (lead-in, programme area) and also 274 (lead-out).          |
 
 ##### **Valid `code_type` Values — CLV**

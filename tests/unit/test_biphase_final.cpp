@@ -489,6 +489,34 @@ TEST(BiphaseFinalTest, RejectsPictureNumberInLeadInSection) {
   EXPECT_FALSE(r.is_valid);
 }
 
+TEST(BiphaseFinalTest, AcceptsNtscCavFmPictureNumberInLeadInAndLeadOut) {
+  // IEC 60857 §10.2.3: the FM picture number is present in lead-in (zero) and
+  // lead-out (frozen) as well as the programme area.
+  Project p = MakeMinimalNtscCavProject();
+  p.sections[0].line_injections[0].codes.push_back(
+      MakeCode("fm_picture_number"));
+  p.sections[2].line_injections[0].codes.push_back(
+      MakeCode("fm_picture_number"));
+
+  ProjectValidator v;
+  const auto r = v.Validate(p);
+  EXPECT_TRUE(r.is_valid) << (!r.errors.empty() ? r.errors[0] : "");
+}
+
+TEST(BiphaseFinalTest, RejectsFmPictureNumberStartValueOutsideProgrammeArea) {
+  for (const std::size_t section_index : {std::size_t{0}, std::size_t{2}}) {
+    Project p = MakeMinimalNtscCavProject();
+    Section::LineInjectionCode code = MakeCode("fm_picture_number");
+    code.start_value = 5;
+    code.start_value_specified = true;
+    p.sections[section_index].line_injections[0].codes.push_back(code);
+
+    ProjectValidator v;
+    const auto r = v.Validate(p);
+    EXPECT_FALSE(r.is_valid) << "section=" << section_index;
+  }
+}
+
 TEST(BiphaseFinalTest, RejectsLeadInCodeInProgrammeSection) {
   Project p = MakeMinimalPalCavProject();
   p.sections[1].line_injections[0].codes.push_back(MakeCode("lead_in"));

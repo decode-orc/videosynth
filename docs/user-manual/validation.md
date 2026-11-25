@@ -84,6 +84,7 @@ These apply only to a project with a [`laserdisc:`](../reference/laserdisc.md) b
 - The code type must be valid for the disc format, and for the section's disc area.
 - A section declaring laserdisc codes needs `laserdisc.disc_type` and its own `laserdisc.area`. There is no `target_lines` key on codes.
 - `picture_number` `start_value` must be 0–99,999 (PAL) or 0–79,999 (NTSC/PAL-M); `fm_picture_number` `start_value` 0–79,999.
+- `fm_picture_number` `start_value` is allowed only in `programme_area` sections. The lead-in number is always 0 and the lead-out number is the last programme number (IEC 60857 §10.2.3).
 - *Warning*: a CAV section whose picture numbers would pass that maximum, where the number holds at the maximum. The count follows the numbering from section to section and counts pictures, so a `"2:3"` section counts its film frames. It stops at the first section whose length depends on an unknown source length.
 - Chapter numbers are 0–79.
 - `users_code` must be a hex value of at most 24 bits, with X₁ 0–7 and the D digit (bits 15–12) equal to `D`.

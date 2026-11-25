@@ -297,6 +297,9 @@ LineCodeAssignment LinePlacementEngine::GetNtscAssignment(
 // ---------------------------------------------------------------------------
 // NTSC lead-in / lead-out
 //
+// FM picture number (IEC 60857 §10.2.3, CAV): lines 10/273 — zero during
+//   lead_in, frozen on the last programme picture number during lead_out.
+//
 // FM white flag placement (IEC 60857 §10.2.1, §10.2.2):
 //   lead_in:  line 11 (field 1) only; line 274 (field 2) NOT used.
 //   lead_out: both lines 11 and 274.
@@ -323,8 +326,9 @@ LineCodeAssignment LinePlacementEngine::GetNtscLeadInOut(int line) const {
     return None();
   }
 
-  // Lines 10 and 273 carry no FM data in lead-in/lead-out sections.
+  // Lines 10 and 273 carry the FM picture number when the section has one.
   if (line == 10 || line == 273) {
+    if (Has("fm_picture_number")) return Fm("fm_picture_number");
     return None();
   }
 

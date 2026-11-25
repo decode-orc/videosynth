@@ -40,7 +40,7 @@ Valid `vits_type` values depend on the video standard. PAL types are accepted in
 | `fcc-multiburst` | FCC multiburst (FCC Part 73 / EIA RS-498) | 18 |
 | `ntc7-combination` | NTC-7 combination ITS | 280 |
 | `fcc-composite` | FCC composite ITS | 281 |
-| `virs` | Video Index Reference Signal (SMPTE RP 168) | None fixed — conventionally 19 / 282 |
+| `virs` | Vertical Interval Reference signal (FCC 73-699, IEC 60857 Figure 6b) | None fixed — conventionally 19 / 282 |
 
 Remember that line numbers are sequential across the whole frame, so 280–331 are field 2 lines.
 
@@ -130,7 +130,7 @@ That rules out most of the broadcast VITS lines on a disc:
 | `virs` | 19, 282 | **Required** |
 
 !!! important "NTSC discs must carry VIRS"
-    IEC 60857 §9.1.3 makes the Video Index Reference Signal mandatory on NTSC laserdiscs. An NTSC or PAL-M project that sets `laserdisc.disc_type` and has no `virs` entry in the project-level VITS set is a validation error.
+    IEC 60857 §9.1.3 makes the Vertical Interval Reference signal mandatory on NTSC laserdiscs. An NTSC or PAL-M project that sets `laserdisc.disc_type` and has no `virs` entry in the project-level VITS set is a validation error.
 
 ## VITS and noise measurement
 

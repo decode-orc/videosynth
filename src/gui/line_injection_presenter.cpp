@@ -100,10 +100,14 @@ std::vector<std::string> RecommendedLaserdiscCodeTypes(DiscType disc_type,
   std::vector<std::string> recommended;
   switch (section_type) {
     case SectionType::kLeadIn:
-      recommended.push_back("lead_in");
-      break;
     case SectionType::kLeadOut:
-      recommended.push_back("lead_out");
+      recommended.push_back(section_type == SectionType::kLeadIn ? "lead_in"
+                                                                 : "lead_out");
+      // IEC 60857 §10.2.3: the CAV FM picture number is always present,
+      // including lead-in (0) and lead-out (frozen last programme number).
+      if (disc_type == DiscType::kCAV && system_m) {
+        recommended.push_back("fm_picture_number");
+      }
       break;
     case SectionType::kProgrammeArea:
       if (disc_type == DiscType::kCAV) {
@@ -238,7 +242,9 @@ std::string CodeTypeHelp(const std::string& code_type) {
   if (code_type == "fm_picture_number") {
     return "40-bit FM frame number (System M), incrementing once per frame. "
            "Leave blank to continue from the previous section; set start_value "
-           "to re-anchor this section's first frame.";
+           "to re-anchor this section's first frame. In a lead-in it is "
+           "always 0 and in a lead-out the last programme number, so "
+           "start_value is programme-area only.";
   }
   if (code_type == "picture_stop") {
     return "Flags a still/stop frame in this section. Carries no value.";

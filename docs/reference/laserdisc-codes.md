@@ -28,7 +28,7 @@ available for SECAM projects.
 | `programme_time_code` | CLV | All | `programme_area` | ✅ | — |
 | `clv_code` | CLV | All | `programme_area` | — | — |
 | `clv_picture_number` | CLV | All | `programme_area` | ✅ | — |
-| `fm_picture_number` | CAV | NTSC/PAL-M | `programme_area` | ✅ | `start_value` |
+| `fm_picture_number` | CAV | NTSC/PAL-M | all | ✅ | `start_value` (`programme_area` only) |
 | `fm_programme_time` | CLV | NTSC/PAL-M | `programme_area` | ✅ | — |
 | `fm_white_flag` | CAV/CLV | NTSC/PAL-M | all | — | — |
 
@@ -309,14 +309,16 @@ These are NTSC and PAL-M only, and are mandatory on a compliant NTSC disc alongs
 | Property | Value |
 |----------|-------|
 | Signal | 40-bit FM |
-| Disc area | `programme_area` |
+| Disc area | `lead_in`, `programme_area`, `lead_out` |
 | Lines | 10, 273 |
 | Range | 0–79 999 |
 | Update | Second field of each new picture |
 
 Carries the CAV picture number in the 40-bit FM format, advancing with the 24-bit `picture_number`. The number changes on the second field of each new picture (IEC 60857 §10.2.3): a picture's first field still carries the previous picture's number. In a video section that is field 1 of each frame; in a `"2:3"` section it is the first field of each film picture. The first programme picture, with no number before it, carries its own number in both fields.
 
-`start_value` (0–79 999) is optional and seeds the counter, which otherwise starts at 1. Only the first section carrying `fm_picture_number` seeds it; in later sections the counter continues and `start_value` is not applied.
+IEC 60857 §10.2.3 requires the FM picture number on lines 10 and 273 throughout the disc, so declare it in the lead-in and lead-out as well as the programme area. In the lead-in the number is always 0. In the lead-out it is frozen on the last picture number of the programme area.
+
+`start_value` (0–79 999) is optional and seeds the counter, which otherwise starts at 1. Only the first programme-area section carrying `fm_picture_number` seeds it; in later sections the counter continues and `start_value` is not applied. `start_value` is a validation error in a lead-in or lead-out, whose numbers are fixed.
 
 ```yaml
 - code_type: fm_picture_number

@@ -23,6 +23,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "videosynth/biphase_types.h"
@@ -549,13 +550,32 @@ TEST(LinePlacementTest, NtscLeadOutWhiteFlagOnBothLines11And274) {
   EXPECT_TRUE(a274.is_white_flag);
 }
 
-// Line 10 and 273 carry no data in lead-in/lead-out.
-TEST(LinePlacementTest, NtscLeadInLine10And273ReturnNone) {
+// Lines 10 and 273 stay empty in lead-in when it carries no FM picture number.
+TEST(LinePlacementTest,
+     NtscLeadInLine10And273ReturnNoneWithoutFmPictureNumber) {
   LinePlacementEngine engine(Standard::kNtsc, DiscType::kCAV,
                              SectionType::kLeadIn,
                              {"lead_in", "fm_white_flag"});
   EXPECT_FALSE(engine.GetAssignment(10, true).assigned);
   EXPECT_FALSE(engine.GetAssignment(273, false).assigned);
+}
+
+// IEC 60857 §10.2.3: the FM picture number is always present on lines 10 and
+// 273, including lead-in and lead-out.
+TEST(LinePlacementTest, NtscCavLeadInAndLeadOutCarryFmPictureNumber) {
+  for (const auto& [section_type, marker] :
+       {std::pair{SectionType::kLeadIn, "lead_in"},
+        std::pair{SectionType::kLeadOut, "lead_out"}}) {
+    LinePlacementEngine engine(Standard::kNtsc, DiscType::kCAV, section_type,
+                               {marker, "fm_picture_number"});
+    for (int line : {10, 273}) {
+      const auto a = engine.GetAssignment(line, line == 10);
+      EXPECT_TRUE(a.assigned) << marker << " line=" << line;
+      EXPECT_TRUE(a.is_fm) << marker << " line=" << line;
+      EXPECT_EQ(a.code_type, "fm_picture_number") << marker << " line=" << line;
+    }
+    EXPECT_EQ(engine.GetAssignment(17, true).code_type, marker);
+  }
 }
 
 // ---------------------------------------------------------------------------

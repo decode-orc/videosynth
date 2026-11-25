@@ -113,7 +113,7 @@ Only certain code types are allowed in each section type. The following matrices
 | `chapter_number` | ❌ | ✅ | ❌ |
 | `programme_status` | ❌ | ✅ | ❌ |
 | `users_code` | ✅ | ❌ | ✅ |
-| `fm_picture_number` (NTSC) | ❌ | ✅ | ❌ |
+| `fm_picture_number` (NTSC) | ✅ | ✅ | ✅ |
 | `fm_white_flag` (NTSC) | ✅ | ✅ | ✅ |
 
 #### CLV Discs
@@ -406,13 +406,13 @@ These code types are System M only (NTSC and PAL-M) and must not be used with PA
 | Property | Value |
 |----------|-------|
 | Signal type | 40-bit FM |
-| Section | `programme_area` only |
+| Section | `lead_in`, `programme_area`, `lead_out` |
 | Disc type | CAV + NTSC/PAL-M only |
 | Lines | 10, 273 |
 | Value range | 0–79,999 |
 | Update timing | Second field of each new picture |
 
-Carries the CAV picture number in the 40-bit FM format on lines 10/273. Starts at 1 and auto-increments with the 24-bit `picture_number`. The number changes on the second field of each new picture (§10.2.3), so a picture's first field repeats the previous number: field 1 of each video frame, or the first field of each film picture in a 2:3 pulldown section. The first programme picture, with no number before it, carries its own in both fields.
+Carries the CAV picture number in the 40-bit FM format on lines 10/273. Starts at 1 and auto-increments with the 24-bit `picture_number`. The number changes on the second field of each new picture (§10.2.3), so a picture's first field repeats the previous number: field 1 of each video frame, or the first field of each film picture in a 2:3 pulldown section. The first programme picture, with no number before it, carries its own in both fields. In the lead-in the number is 0 and in the lead-out it is frozen on the last programme picture number (§10.2.3); declare the code in those sections too. `start_value` is accepted only in the programme area.
 
 ```yaml
 - code_type: fm_picture_number
@@ -512,7 +512,7 @@ On NTSC discs, certain timecodes are frozen at fixed values during lead-in and l
 | Programme area | Active, incrementing | Active, incrementing |
 | Lead-out | Frozen at last programme value | Frozen at last programme value |
 
-This is handled automatically — you do not need to do anything special in your YAML configuration.
+The values are generated automatically for whichever of these codes the lead-in or lead-out section declares. On a CAV disc, declare `fm_picture_number` in the lead-in and lead-out (IEC 60857 §10.2.3). The CLV `fm_programme_time` is accepted in the programme area only.
 
 ---
 
@@ -648,7 +648,7 @@ All other code types begin at the start of the active video line. This offset is
 
 When multiple code types would occupy the same line, the following priorities apply:
 
-1. Lead-in/lead-out codes are the only codes (besides `users_code` on line 16/329/279) in their sections.
+1. Lead-in/lead-out codes are the only 24-bit codes (besides `users_code` on line 16/329/279) in their sections. On NTSC/PAL-M, the FM lines may also carry `fm_picture_number` (10/273) and `fm_white_flag`.
 2. Field 1 of a programme-area picture carries only the first-field codes (CAV: `programme_status`, `picture_number`; CLV: `clv_picture_number`, `programme_time_code`), so `chapter_number`, `picture_stop` and `clv_code` never compete with them.
 3. In field 2, `picture_stop` has priority over `programme_status` on 329/279 and over `chapter_number` on 330/280 (CAV).
 4. `chapter_number` alone occupies 331/281 in field 2 (CAV and CLV).

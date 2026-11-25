@@ -15,6 +15,7 @@
 
 #include <cmath>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "videosynth/biphase_injection_manager.h"
@@ -205,6 +206,58 @@ TEST(FrameEnrichmentTest, TwoPassMatchesSequentialForNtscCavWithFmCodes) {
        MakeCode("fm_picture_number", 1, true), MakeCode("fm_white_flag")});
   std::vector<const Section*> frames(6, &programme);
   AssertTwoPassMatchesSequential(Standard::kNtsc, DiscType::kCAV, frames);
+}
+
+// Decodes the FM picture number carried on frame line `line`, or -1 when the
+// line has no 40-bit FM injection.
+int FmPictureNumberOnLine(const FrameEnrichment& enrichment, int line) {
+  for (const VbiLineInjection& injection : enrichment.vbi_lines) {
+    if (injection.line_number_1based == line &&
+        injection.kind == VbiLineInjection::Kind::kFm40) {
+      const FmData& d = injection.fm_data;
+      return (((d.x1 * 10 + d.x2) * 10 + d.x3) * 10 + d.x4) * 10 + d.x5;
+    }
+  }
+  return -1;
+}
+
+// IEC 60857 §10.2.3: the FM picture number is zero throughout the lead-in,
+// runs in the programme area (from the programme start_value, even though
+// the lead-in created the generator first), and is frozen on the last
+// programme picture number throughout the lead-out.
+TEST(FrameEnrichmentTest, NtscCavFmPictureNumberSpansLeadInAndLeadOut) {
+  const Section lead_in = MakeLaserdiscSection(
+      "LeadIn", SectionType::kLeadIn, DiscType::kCAV,
+      {MakeCode("lead_in"), MakeCode("fm_picture_number")});
+  const Section programme = MakeLaserdiscSection(
+      "Programme", SectionType::kProgrammeArea, DiscType::kCAV,
+      {MakeCode("picture_number", 100, true),
+       MakeCode("fm_picture_number", 100, true)});
+  const Section lead_out = MakeLaserdiscSection(
+      "LeadOut", SectionType::kLeadOut, DiscType::kCAV,
+      {MakeCode("lead_out"), MakeCode("fm_picture_number")});
+  std::vector<const Section*> frames;
+  for (int i = 0; i < 2; ++i) frames.push_back(&lead_in);
+  for (int i = 0; i < 3; ++i) frames.push_back(&programme);
+  for (int i = 0; i < 2; ++i) frames.push_back(&lead_out);
+
+  const std::vector<FrameEnrichment> enrichments =
+      AssertTwoPassMatchesSequential(Standard::kNtsc, DiscType::kCAV, frames);
+  ASSERT_EQ(enrichments.size(), frames.size());
+
+  // {line 10 (field 1), line 273 (field 2)} per frame. A picture's first
+  // field repeats the previous picture's number.
+  const std::vector<std::pair<int, int>> expected = {
+      {0, 0},     {0, 0},     {100, 100}, {100, 101},
+      {101, 102}, {102, 102}, {102, 102}};
+  for (std::size_t frame = 0; frame < frames.size(); ++frame) {
+    EXPECT_EQ(FmPictureNumberOnLine(enrichments[frame], 10),
+              expected[frame].first)
+        << "frame " << frame;
+    EXPECT_EQ(FmPictureNumberOnLine(enrichments[frame], 273),
+              expected[frame].second)
+        << "frame " << frame;
+  }
 }
 
 TEST(FrameEnrichmentTest, TwoPassMatchesSequentialAcrossSectionTransitions) {

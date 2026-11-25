@@ -699,6 +699,19 @@ bool ValidateLaserdiscSectionTypeAndCodes(
         }
       }
 
+      // IEC 60857 §10.2.3: the lead-in FM picture number is always zero and
+      // the lead-out one is frozen on the last programme picture number, so
+      // a start_value is meaningful only in the programme area.
+      if (code.code_type == "fm_picture_number" && code.start_value_specified &&
+          section.section_type != videosynth::SectionType::kProgrammeArea) {
+        result->is_valid = false;
+        result->errors.push_back(
+            "Laserdisc injection validation error: fm_picture_number "
+            "start_value is only allowed in 'programme_area' sections; the "
+            "lead-in carries 0 and the lead-out the last programme number.");
+        return false;
+      }
+
       // 5.5: fm_picture_number value range (IEC 60857 Amendment 2 §10.2.3).
       if (code.code_type == "fm_picture_number" && code.start_value_specified) {
         if (code.start_value < 0 || code.start_value > kNtscMaxPictureNumber) {

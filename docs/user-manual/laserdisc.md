@@ -122,7 +122,7 @@ Only certain code types are legal in each disc area. These matrices are what the
 | `chapter_number` | ❌ | ✅ | ❌ |
 | `programme_status` | ❌ | ✅ | ❌ |
 | `users_code` | ✅ | ❌ | ✅ |
-| `fm_picture_number` (NTSC, PAL-M) | ❌ | ✅ | ❌ |
+| `fm_picture_number` (NTSC, PAL-M) | ✅ | ✅ | ✅ |
 | `fm_white_flag` (NTSC, PAL-M) | ✅ | ✅ | ✅ |
 
 ### CLV
@@ -250,6 +250,8 @@ laserdisc:
 
 or, on a CLV disc, `fm_programme_time` in place of `fm_picture_number`.
 
+On a CAV disc, also add `fm_picture_number` to the lead-in and lead-out sections. IEC 60857 §10.2.3 requires it on lines 10 and 273 throughout the disc. It carries 0 in the lead-in and the last programme picture number, frozen, in the lead-out. Give `start_value` only in the programme area; it is a validation error in a lead-in or lead-out.
+
 ### The white flag
 
 `fm_white_flag` is a constant 100 IRE signal marking the start of each new picture — the player uses it to decide what a "frame" is when holding a still. In a video section every output frame is one picture starting on field 1, so the flag is on line 11 in the lead-in and the programme area, and on lines 11 and 274 in the lead-out. In a `"2:3"` programme section it marks each film picture instead (see [Film sections](#film-sections)). Nothing about this needs configuring.
@@ -286,7 +288,8 @@ In both fields, line 16 (329 PAL, 279 NTSC) carries `users_code` when the sectio
 
 | Code type | Lead-in | Programme area | Lead-out |
 |-----------|---------|----------------|----------|
-| `fm_picture_number` (CAV) / `fm_programme_time` (CLV) | — | 10, 273 | — |
+| `fm_picture_number` (CAV) | 10, 273 (value 0) | 10, 273 | 10, 273 (last programme number) |
+| `fm_programme_time` (CLV) | — | 10, 273 | — |
 | `fm_white_flag` | 11 | 11 | 11, 274 |
 
 `programme_status` (both standards) and `clv_code` (NTSC and PAL-M only) start 0.172H into the active line rather than at its start, per IEC 60856 Figure 14 / IEC 60857 Figure 11. This offset is applied automatically.

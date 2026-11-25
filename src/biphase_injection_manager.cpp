@@ -704,7 +704,13 @@ bool BiphaseInjectionManager::InitializeSection(
       }
 
     } else if (code.code_type == "fm_picture_number") {
-      if (!fm_picture_number_generator_) {
+      // A lead-in carrying the FM code creates the generator before any
+      // programme section, so the first programme start_value still anchors
+      // it as long as no programme picture number has been shown yet.
+      const bool anchor_programme =
+          code.start_value_specified &&
+          section_type_ == SectionType::kProgrammeArea && fm_shown_value_ < 0;
+      if (!fm_picture_number_generator_ || anchor_programme) {
         const int start = code.start_value_specified ? code.start_value : 1;
         fm_picture_number_generator_ =
             std::make_unique<FmPictureNumberGenerator>(start);

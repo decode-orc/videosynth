@@ -473,28 +473,36 @@ std::vector<VitsDefinition> BuildCatalog() {
   }
 
   {
+    // IEC 60857 Section 9.1.3 Figure 6b: VIR signal on lines 19 and 282, as
+    // per FCC Recommendation 73-699 and CCIR Recommendation 314-4. Levels are
+    // IRE above blanking; times are from the leading edge of horizontal sync:
+    //   chrominance reference 12-36 us: 70 IRE luminance pedestal carrying
+    //     40 IRE p-p chrominance (50-90 IRE) at burst phase;
+    //   luminance reference 36-48 us: 50 IRE;
+    //   black reference 48-60 us: 7.5 IRE (setup);
+    //   blanking from 60 us to the end of the line.
     VitsDefinition definition = Definition(Standard::kNtsc, "virs", 0,
                                            VitsLevelsUnit::kIre, 0.20, 0.40);
     definition.primitives = {
-        Primitive("virs_first_zone", VitsPrimitiveType::kColourBar,
-                  VitsSignalComponent::kY, VitsCombineMode::kReplace, 9.150,
-                  35.500, 0.250, 68.0, 0.0, 0.0, 0.0, 0.0, 0, "virs_sequence"),
+        Primitive("virs_chroma_pedestal", VitsPrimitiveType::kColourBar,
+                  VitsSignalComponent::kY, VitsCombineMode::kReplace, 12.000,
+                  36.000, 0.250, 70.0, 0.0, 0.0, 0.0, 0.0, 0, "virs_sequence"),
         Primitive("virs_chroma_ref", VitsPrimitiveType::kBurst,
-                  VitsSignalComponent::kC, VitsCombineMode::kAdd, 10.100,
-                  34.500, 1.000, 22.0, 0.0, 0.0, 1.0, 180.0, 0),
-        Primitive("virs_second_zone", VitsPrimitiveType::kColourBar,
-                  VitsSignalComponent::kY, VitsCombineMode::kReplace, 35.500,
-                  48.700, 0.250, 46.0, 0.0, 0.0, 0.0, 0.0, 0, "virs_sequence"),
-        Primitive("virs_post_blank", VitsPrimitiveType::kColourBar,
-                  VitsSignalComponent::kY, VitsCombineMode::kReplace, 48.700,
-                  62.000, 0.250, 0.0, 0.0, 0.0, 0.0, 0.0, 0, "virs_sequence"),
+                  VitsSignalComponent::kC, VitsCombineMode::kAdd, 12.000,
+                  36.000, 1.000, 20.0, 0.0, 0.0, 1.0, 180.0),
+        Primitive("virs_luminance_ref", VitsPrimitiveType::kColourBar,
+                  VitsSignalComponent::kY, VitsCombineMode::kReplace, 36.000,
+                  48.000, 0.250, 50.0, 0.0, 0.0, 0.0, 0.0, 0, "virs_sequence"),
+        Primitive("virs_black_ref", VitsPrimitiveType::kColourBar,
+                  VitsSignalComponent::kY, VitsCombineMode::kReplace, 48.000,
+                  60.000, 0.250, 7.5, 0.0, 0.0, 0.0, 0.0, 0, "virs_sequence"),
     };
     definition.composites = {
-        Composite("virs_zone_1", VitsCompositeMode::kParallel,
-                  {"virs_first_zone", "virs_chroma_ref"}),
+        Composite("virs_chroma_zone", VitsCompositeMode::kParallel,
+                  {"virs_chroma_pedestal", "virs_chroma_ref"}),
     };
-    definition.render_order = {"virs_zone_1", "virs_second_zone",
-                               "virs_post_blank"};
+    definition.render_order = {"virs_chroma_zone", "virs_luminance_ref",
+                               "virs_black_ref"};
     catalog.push_back(std::move(definition));
   }
 

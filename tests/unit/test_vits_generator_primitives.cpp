@@ -562,15 +562,19 @@ TEST(VitsGeneratorTest, VirsSecondZoneAndPostBlankMatchSpecLevels) {
   const TimingConstants ntsc = GetTimingConstants(Standard::kNtsc);
   const VitsRenderedLine rendered = RenderCatalogType(Standard::kNtsc, "virs");
 
-  EXPECT_GT(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 35.2),
+  // IEC 60857 Section 9.1.3 Figure 6b: luminance reference 50 IRE (357.1 mV),
+  // black reference 7.5 IRE (53.6 mV), then blanking.
+  EXPECT_GT(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 35.7),
             250.0);
   EXPECT_NEAR(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 40.0),
-              328.6, 25.0);
+              357.1, 25.0);
   EXPECT_NEAR(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 47.0),
-              328.6, 25.0);
+              357.1, 25.0);
   EXPECT_NEAR(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 49.5),
-              0.0, 15.0);
+              53.6, 15.0);
   EXPECT_NEAR(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 58.0),
+              53.6, 15.0);
+  EXPECT_NEAR(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 61.0),
               0.0, 15.0);
 }
 
@@ -578,13 +582,14 @@ TEST(VitsGeneratorTest, VirsTransitionFromFirstToSecondZoneNoUnintendedDip) {
   const TimingConstants ntsc = GetTimingConstants(Standard::kNtsc);
   const VitsRenderedLine rendered = RenderCatalogType(Standard::kNtsc, "virs");
 
-  // Verify smooth transition from 68 IRE (first zone) to 46 IRE (second zone).
-  // With automatic overlap correction, should not drop below 30 IRE (214 mV).
+  // Verify smooth transition from 70 IRE (chrominance reference pedestal) to
+  // 50 IRE (luminance reference). With automatic overlap correction, should
+  // not drop below 30 IRE (214 mV).
   const double kMinNoDeepDip = 214.0;  // 30 IRE in mV
 
-  EXPECT_GT(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 35.5),
+  EXPECT_GT(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 35.8),
             kMinNoDeepDip);
-  EXPECT_GT(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 35.7),
+  EXPECT_GT(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 36.0),
             kMinNoDeepDip);
   EXPECT_GT(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 36.5),
             kMinNoDeepDip);
@@ -602,14 +607,14 @@ TEST(VitsGeneratorTest, GateEnvelopeOverlapCorrectionIsApplied) {
   VitsSynthesisPlan plan;
   ASSERT_TRUE(generator.BuildSynthesisPlan(definition, &plan, &error));
 
-  // Find virs_first_zone and virs_second_zone in the plan
+  // Find the chrominance reference pedestal and luminance reference.
   const VitsPlannedPrimitive* first_zone = nullptr;
   const VitsPlannedPrimitive* second_zone = nullptr;
 
   for (const auto& prim : plan.primitives) {
-    if (prim.definition.id == "virs_first_zone") {
+    if (prim.definition.id == "virs_chroma_pedestal") {
       first_zone = &prim;
-    } else if (prim.definition.id == "virs_second_zone") {
+    } else if (prim.definition.id == "virs_luminance_ref") {
       second_zone = &prim;
     }
   }
@@ -618,8 +623,8 @@ TEST(VitsGeneratorTest, GateEnvelopeOverlapCorrectionIsApplied) {
   ASSERT_NE(second_zone, nullptr);
 
   // The overlap correction should span the join point instead of landing on it.
-  EXPECT_NEAR(first_zone->definition.end_us, 36.0, 0.01);
-  EXPECT_NEAR(second_zone->definition.start_us, 35.0, 0.01);
+  EXPECT_NEAR(first_zone->definition.end_us, 36.5, 0.01);
+  EXPECT_NEAR(second_zone->definition.start_us, 35.5, 0.01);
 
   const VitsPlannedPrimitive* virs_chroma_ref = nullptr;
   for (const auto& prim : plan.primitives) {
@@ -631,7 +636,7 @@ TEST(VitsGeneratorTest, GateEnvelopeOverlapCorrectionIsApplied) {
 
   ASSERT_NE(virs_chroma_ref, nullptr);
   // Chroma burst is independent and should end at the defined boundary.
-  EXPECT_NEAR(virs_chroma_ref->definition.end_us, 34.5, 0.01);
+  EXPECT_NEAR(virs_chroma_ref->definition.end_us, 36.0, 0.01);
 }
 
 TEST(VitsGeneratorTest, Ntc7CompositeStaircaseToTerminusSmoothTransition) {

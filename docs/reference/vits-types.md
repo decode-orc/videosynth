@@ -30,7 +30,7 @@ Line numbers are 1-based and sequential across the whole frame, so PAL field 2 l
 | `fcc-multiburst` | FCC multi-burst insertion test signal | 18 (field 1) | FCC Part 73 / EIA RS-498 |
 | `ntc7-combination` | NTC-7 combination insertion test signal | 280 (field 2) | EIA RS-498 / SMPTE RP 168 |
 | `fcc-composite` | FCC composite insertion test signal | 281 (field 2) | FCC Part 73 / EIA RS-498 |
-| `virs` | Video Index Reference Signal — format identification and level calibration | 19 / 282 (not enforced) | SMPTE RP 168 / EIA RS-498 |
+| `virs` | Vertical Interval Reference signal — 70 IRE pedestal with 40 IRE p-p chroma at burst phase (12–36 µs), 50 IRE luminance reference (36–48 µs), 7.5 IRE black reference (48–60 µs) | 19 / 282 (not enforced) | FCC 73-699 / CCIR Rec. 314-4; IEC 60857 Figure 6b |
 
 ## Placement
 
@@ -86,7 +86,7 @@ When [`laserdisc.disc_type`](laserdisc.md#disc_type) is set, no VITS may target 
 | `virs` | 19, 282 | **Required** |
 
 !!! important "NTSC discs must carry VIRS"
-    IEC 60857 §9.1.3 makes the Video Index Reference Signal mandatory on NTSC laserdiscs. An NTSC or PAL-M project that sets `laserdisc.disc_type` and has no `virs` entry fails validation:
+    IEC 60857 §9.1.3 makes the Vertical Interval Reference signal mandatory on NTSC laserdiscs. An NTSC or PAL-M project that sets `laserdisc.disc_type` and has no `virs` entry fails validation:
 
     ```text
     Line injection validation error: NTSC and PAL-M laserdisc projects require

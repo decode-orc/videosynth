@@ -132,15 +132,17 @@ inline bool IsCodeTypeValidForSectionType(const std::string& code_type,
     return section_type == SectionType::kLeadIn ||
            section_type == SectionType::kLeadOut;
   }
-  if (code_type == "fm_white_flag") {
-    // Valid in all three section types.
+  if (code_type == "fm_white_flag" || code_type == "fm_picture_number") {
+    // Valid in all three section types. IEC 60857 §10.2.3: the CAV FM picture
+    // number is always present on lines 10/273 — zero during lead-in and
+    // frozen on the last programme picture number during lead-out.
     return section_type == SectionType::kLeadIn ||
            section_type == SectionType::kProgrammeArea ||
            section_type == SectionType::kLeadOut;
   }
   // All remaining codes (picture_number, picture_stop, chapter_number,
   // programme_status, programme_time_code, clv_code, clv_picture_number,
-  // fm_picture_number, fm_programme_time) are programme_area only.
+  // fm_programme_time) are programme_area only.
   return section_type == SectionType::kProgrammeArea;
 }
 

@@ -72,7 +72,7 @@ Marks the section's frames as carrying the EFM data channel of the project's [`l
 | Key | Type | Applies to | Description |
 |-----|------|------------|-------------|
 | `code_type` | string | All | Which code — see [laserdisc code types](laserdisc-codes.md) |
-| `start_value` | int | `picture_number`, `fm_picture_number` | Anchors the count for this section (`fm_picture_number`: first section only) |
+| `start_value` | int | `picture_number`, `fm_picture_number` | Anchors the count for this section (`fm_picture_number`: first programme-area section only; not allowed in `lead_in`/`lead_out`) |
 | `chapter` | int | `chapter_number` | Chapter number 0–79 |
 | `programme_status` | hex string | `programme_status` | 24-bit status word, e.g. `"0x8DC000"` |
 | `users_code` | hex string | `users_code` | 24-bit user's code, e.g. `"0x80D234"` |
@@ -143,6 +143,17 @@ Setting `start_value: 1` on every chapter would restart the numbering at each bo
         - code_type: programme_status
           programme_status: "0x8DC000"
         - code_type: fm_programme_time
+        - code_type: fm_white_flag
+```
+
+**NTSC CAV lead-in** — the FM picture number is 0 throughout the lead-in (IEC 60857 §10.2.3)
+
+```yaml
+    laserdisc:
+      area: lead_in
+      codes:
+        - code_type: lead_in
+        - code_type: fm_picture_number
         - code_type: fm_white_flag
 ```
 

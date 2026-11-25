@@ -335,6 +335,15 @@ TEST(LineInjectionPresenterTest, RecommendedCodesAddSystemMFmCodes) {
       DiscType::kCAV, SectionType::kProgrammeArea, Standard::kNtsc);
   EXPECT_TRUE(Contains(ntsc, "fm_picture_number"));
   EXPECT_TRUE(Contains(ntsc, "fm_white_flag"));
+  // IEC 60857 §10.2.3: CAV lead-in and lead-out also carry the FM number.
+  for (SectionType area : {SectionType::kLeadIn, SectionType::kLeadOut}) {
+    EXPECT_TRUE(Contains(
+        RecommendedLaserdiscCodeTypes(DiscType::kCAV, area, Standard::kNtsc),
+        "fm_picture_number"));
+    EXPECT_FALSE(Contains(
+        RecommendedLaserdiscCodeTypes(DiscType::kCLV, area, Standard::kNtsc),
+        "fm_picture_number"));
+  }
   // PAL (not System-M) gets no FM codes.
   const auto pal = RecommendedLaserdiscCodeTypes(
       DiscType::kCAV, SectionType::kProgrammeArea, Standard::kPal);

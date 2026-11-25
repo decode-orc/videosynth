@@ -386,63 +386,92 @@ TEST(VitsGeneratorNtscTest, FccCompositeWhiteReference) {
 }
 
 // virs (NTSC, assignment-dependent line) conformance tests
-// Spec: virs_first_zone (68 IRE, 9.15-35.5us),
-//       virs_chroma_ref (22 IRE, 10.1-34.5us phase 180°),
-//       virs_second_zone (46 IRE, 35.5-48.7us),
-//       virs_post_blank (0 IRE, 48.7-62us)
+// Spec: IEC 60857 Section 9.1.3 Figure 6b (FCC 73-699 VIR signal):
+//       chrominance reference 70 IRE pedestal, 40 IRE p-p chroma at burst
+//       phase, 12-36us; luminance reference 50 IRE, 36-48us; black
+//       reference 7.5 IRE, 48-60us; blanking from 60us.
 
-TEST(VitsGeneratorNtscTest, VirsFirstZoneLevel) {
+TEST(VitsGeneratorNtscTest, VirsChromaReferencePedestalLevel) {
   const TimingConstants ntsc = GetTimingConstants(Standard::kNtsc);
   const VitsRenderedLine rendered = RenderCatalogType("virs");
 
-  // First zone at 68 IRE = 485.7 mV
-  const double first_zone =
-      WindowMean(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 12.0, 34.0);
-  EXPECT_NEAR(first_zone, IreToMv(68.0), 15.0);
+  const double pedestal =
+      WindowMean(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 13.0, 35.0);
+  EXPECT_NEAR(pedestal, IreToMv(70.0), 5.0);
 }
 
-TEST(VitsGeneratorNtscTest, VirsChromaReference) {
+TEST(VitsGeneratorNtscTest, VirsChromaReferenceAmplitudeAndPhase) {
   const TimingConstants ntsc = GetTimingConstants(Standard::kNtsc);
   const VitsRenderedLine rendered = RenderCatalogType("virs");
 
-  // Chroma reference at 22 IRE, phase 180°
+  // 40 IRE p-p chrominance = 20 IRE peak, at burst phase (180°).
   const double ntsc_subcarrier_hz = 3579545.0;
   const double amplitude =
-      CorrelateAmplitude(rendered.c_samples_mv, ntsc.sample_rate_4fsc_hz, 12.0,
-                         32.0, ntsc_subcarrier_hz, kPi);
-  EXPECT_NEAR(amplitude, IreToMv(22.0), 8.0);
+      CorrelateAmplitude(rendered.c_samples_mv, ntsc.sample_rate_4fsc_hz, 14.0,
+                         34.0, ntsc_subcarrier_hz, kPi);
+  EXPECT_NEAR(amplitude, IreToMv(20.0), 5.0);
 }
 
-TEST(VitsGeneratorNtscTest, VirsSecondZoneLevel) {
+TEST(VitsGeneratorNtscTest, VirsChromaReferenceSpansTwelveToThirtySixUs) {
   const TimingConstants ntsc = GetTimingConstants(Standard::kNtsc);
   const VitsRenderedLine rendered = RenderCatalogType("virs");
 
-  // Second zone at 46 IRE = 328.6 mV
-  const double second_zone =
+  // Blanking before the chrominance reference starts at 12us.
+  EXPECT_NEAR(
+      WindowMean(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 10.0, 11.8),
+      0.0, 5.0);
+  EXPECT_NEAR(WindowAbsMean(rendered.c_samples_mv, ntsc.sample_rate_4fsc_hz,
+                            10.0, 11.8),
+              0.0, 2.0);
+
+  // Chrominance holds its full 20 IRE amplitude until the 1us envelope
+  // closes at 36us, and is gone after it. The window starts on a whole
+  // subcarrier cycle (31us ~ 111 cycles) so the correlator stays in phase.
+  EXPECT_NEAR(
+      CorrelateAmplitude(rendered.c_samples_mv, ntsc.sample_rate_4fsc_hz, 31.0,
+                         34.5, 3579545.0, kPi),
+      IreToMv(20.0), 5.0);
+  EXPECT_NEAR(WindowAbsMean(rendered.c_samples_mv, ntsc.sample_rate_4fsc_hz,
+                            36.2, 47.0),
+              0.0, 2.0);
+}
+
+TEST(VitsGeneratorNtscTest, VirsLuminanceReferenceLevel) {
+  const TimingConstants ntsc = GetTimingConstants(Standard::kNtsc);
+  const VitsRenderedLine rendered = RenderCatalogType("virs");
+
+  const double luminance_ref =
       WindowMean(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 37.0, 47.0);
-  EXPECT_NEAR(second_zone, IreToMv(46.0), 15.0);
+  EXPECT_NEAR(luminance_ref, IreToMv(50.0), 5.0);
 }
 
-TEST(VitsGeneratorNtscTest, VirsPostBlankLevel) {
+TEST(VitsGeneratorNtscTest, VirsBlackReferenceAtSetupLevel) {
   const TimingConstants ntsc = GetTimingConstants(Standard::kNtsc);
   const VitsRenderedLine rendered = RenderCatalogType("virs");
 
-  // Post blank at 0 IRE = 0 mV (blanking level)
-  const double post_blank =
-      WindowMean(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 50.0, 60.0);
-  EXPECT_NEAR(post_blank, 0.0, 10.0);
+  const double black_ref =
+      WindowMean(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 49.0, 59.0);
+  EXPECT_NEAR(black_ref, IreToMv(7.5), 3.0);
+}
+
+TEST(VitsGeneratorNtscTest, VirsReturnsToBlankingAfterSixtyUs) {
+  const TimingConstants ntsc = GetTimingConstants(Standard::kNtsc);
+  const VitsRenderedLine rendered = RenderCatalogType("virs");
+
+  const double tail =
+      WindowMean(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 60.5, 62.0);
+  EXPECT_NEAR(tail, 0.0, 3.0);
 }
 
 TEST(VitsGeneratorNtscTest, VirsTransitionSmoothness) {
   const TimingConstants ntsc = GetTimingConstants(Standard::kNtsc);
   const VitsRenderedLine rendered = RenderCatalogType("virs");
 
-  // Verify smooth transition from first zone (68 IRE) to second zone (46 IRE)
-  // Should not drop below 30 IRE (214 mV) at the boundary
+  // The 70 -> 50 IRE join at 36us must not dip below 30 IRE (214 mV).
   const double kMinNoDeepDip = 214.0;
-  EXPECT_GT(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 35.5),
+  EXPECT_GT(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 35.8),
             kMinNoDeepDip);
-  EXPECT_GT(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 35.7),
+  EXPECT_GT(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 36.0),
             kMinNoDeepDip);
   EXPECT_GT(SampleAtUs(rendered.y_samples_mv, ntsc.sample_rate_4fsc_hz, 36.5),
             kMinNoDeepDip);
