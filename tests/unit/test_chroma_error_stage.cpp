@@ -271,17 +271,8 @@ struct SampleRange {
 // Burst gate as the generation stage places it (ITU-R BT.470-6 Table 2 item
 // 2.14g/h).
 SampleRange BurstRange(Standard standard, double fs) {
-  double start_s = 5.6e-6;
-  double end_s = 8.0e-6;
-  if (standard == Standard::kNtsc) {
-    start_s = 5.3e-6;
-    end_s = 7.97e-6;
-  } else if (standard == Standard::kPalM) {
-    start_s = 5.8e-6;
-    end_s = 8.32e-6;
-  }
-  return SampleRange{static_cast<int>(std::lround(fs * start_s)),
-                     static_cast<int>(std::lround(fs * end_s))};
+  return SampleRange{BurstStartSamples(standard, fs),
+                     BurstEndSamples(standard, fs)};
 }
 
 // The frame line layout a synthetic chroma frame is built on.

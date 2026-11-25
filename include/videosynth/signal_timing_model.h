@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "videosynth/model.h"
+#include "videosynth/signal_shaping.h"
 #include "videosynth/timing_constants.h"
 
 namespace videosynth {
@@ -195,30 +196,83 @@ inline bool BurstEnabledForLine(Standard standard, SyncPulseKind kind) {
   return kind == SyncPulseKind::kHorizontal;
 }
 
-// Burst gate start and end, in samples after 0H.
-inline int BurstStartSamples(Standard standard, double sample_rate_hz) {
-  // ITU-R BT.470-6 Table 2 item 2.14g: burst gate start after epoch O_H.
-  // M/NTSC: 5.3 µs nominal; B,G,H,I/PAL: 5.6 µs; M/PAL: 5.8 µs.
-  double start_us = 5.6e-6;
-  if (standard == Standard::kNtsc) {
-    start_us = 5.3e-6;
-  } else if (standard == Standard::kPalM) {
-    start_us = 5.8e-6;
+// Burst envelope rise time, 10%-90%.
+inline double BurstEnvelopeRiseTimeSeconds(Standard standard) {
+  if (standard == Standard::kNtsc || standard == Standard::kPalM) {
+    // SMPTE 170M-2004 Table 2: burst envelope rise 300 ns (+200/-100) 10%-90%
+    // for System M. PAL-M uses the same M-system burst envelope shape.
+    return 300.0e-9;
   }
-  return std::max(0, static_cast<int>(std::lround(sample_rate_hz * start_us)));
+  // ITU-R BT.1700 Annex 1 Part B Table 2 items g/h: define PAL burst placement
+  // and duration, and item e defines line-blanking edge rise of 300 ns ±
+  // 100 ns. This model uses the same time constant to apply a finite PAL burst
+  // gate envelope.
+  return 300.0e-9;
+}
+
+// Interval from 0H to the half-amplitude point of the burst's leading edge.
+inline double BurstHalfAmplitudeStartSeconds(Standard standard) {
+  // ITU-R BT.470-6 Table 2 item 2.14g: start of sub-carrier burst after O_H.
+  // M/NTSC: 5.3 µs nominal (4.71 to 5.71); M/PAL: 5.8 ± 0.1 µs;
+  // B,G,H,I/PAL: 5.6 ± 0.1 µs.
+  if (standard == Standard::kNtsc) {
+    return 5.3e-6;
+  }
+  if (standard == Standard::kPalM) {
+    return 5.8e-6;
+  }
+  return 5.6e-6;
+}
+
+// Burst duration between the half-amplitude points of its envelope, in
+// sub-carrier cycles.
+inline int BurstDurationCycles(Standard standard) {
+  // ITU-R BT.470-6 Table 2 item 2.14h: M/NTSC and M/PAL 9 ± 1 cycles,
+  // B,G,H,I/PAL 10 ± 1 cycles. IEC 60857 §9.1.2 likewise requires 9 ± 1
+  // cycles for NTSC (EIA Television Systems Bulletin No. 4).
+  if (standard == Standard::kNtsc || standard == Standard::kPalM) {
+    return 9;
+  }
+  return 10;
+}
+
+// Number of samples the burst gate envelope takes to rise from zero to full
+// amplitude (and to fall back).
+inline int BurstRampSamples(Standard standard, double sample_rate_hz) {
+  return RiseTimeToRampSamples(BurstEnvelopeRiseTimeSeconds(standard),
+                               sample_rate_hz);
+}
+
+// Burst gate start and end, in samples after the first sample of the line.
+// ShapedGateEnvelope places both envelope ramps inside the gate, reaching half
+// amplitude (ramp - 1) / 2 samples after the gate opens and (ramp + 1) / 2
+// samples before it closes, so the gate is widened by half a ramp on each side
+// of the half-amplitude points that ITU-R BT.470-6 Table 2 items 2.14g/h
+// specify. Like every other feature timed from 0H, the half-amplitude start
+// is drawn at a whole sample and so lies -ZeroHOffsetSamples after its
+// nominal time.
+inline int BurstStartSamples(Standard standard, double sample_rate_hz) {
+  const double half_amplitude_start =
+      sample_rate_hz * BurstHalfAmplitudeStartSeconds(standard);
+  const double half_ramp =
+      0.5 * static_cast<double>(BurstRampSamples(standard, sample_rate_hz) - 1);
+  return std::max(
+      0, static_cast<int>(std::lround(half_amplitude_start - half_ramp)));
 }
 
 inline int BurstEndSamples(Standard standard, double sample_rate_hz) {
-  // ITU-R BT.470-6 Table 2 item 2.14g/h: burst gate end = start + duration.
-  // M/NTSC: 5.3+2.67=7.97 µs; B,G,H,I/PAL: 5.6+2.25=7.85 µs (use 8.0 µs);
-  // M/PAL: 5.8+2.52=8.32 µs.
-  double end_us = 8.0e-6;
-  if (standard == Standard::kNtsc) {
-    end_us = 7.97e-6;
-  } else if (standard == Standard::kPalM) {
-    end_us = 8.32e-6;
-  }
-  return std::max(0, static_cast<int>(std::lround(sample_rate_hz * end_us)));
+  // The 4fsc storage rate is four samples per sub-carrier cycle (CVBS File
+  // Format Specification, Sampling rate), so fsc = sample_rate_4fsc_hz / 4.
+  constexpr double kSamplesPerSubcarrierCycle4fsc = 4.0;
+  const double subcarrier_hz =
+      GetTimingConstants(standard).sample_rate_4fsc_hz /
+      kSamplesPerSubcarrierCycle4fsc;
+  const double duration_samples =
+      static_cast<double>(BurstDurationCycles(standard)) * sample_rate_hz /
+      subcarrier_hz;
+  return BurstStartSamples(standard, sample_rate_hz) +
+         static_cast<int>(std::lround(duration_samples)) +
+         BurstRampSamples(standard, sample_rate_hz);
 }
 
 inline LineTimingPrimitive BuildLineTimingPrimitive(Standard standard,

@@ -242,7 +242,6 @@ constexpr double kPilotBurstFreqHz = 3.75e6;
 constexpr double kPilotBurstAmplitudeMv = 300.0;
 
 double SyncEdgeRiseTimeSeconds(Standard standard);
-double BurstEnvelopeRiseTimeSeconds(Standard standard);
 std::vector<generation_detail::LinePulsePlan> BuildLinePulsePlans(
     Standard standard, const std::vector<LineTimingPrimitive>& frame_lines);
 
@@ -290,8 +289,8 @@ SampledSynthesisContext BuildSampledSynthesisContext(Standard standard) {
   context.burst_end_samples = BurstEndSamples(standard, context.sample_rate_hz);
   context.sync_rise_samples = RiseTimeToRampSamples(
       SyncEdgeRiseTimeSeconds(standard), context.sample_rate_hz);
-  context.burst_rise_samples = RiseTimeToRampSamples(
-      BurstEnvelopeRiseTimeSeconds(standard), context.sample_rate_hz);
+  context.burst_rise_samples =
+      BurstRampSamples(standard, context.sample_rate_hz);
   context.active = GetActiveRasterGeometry(standard, context.sample_rate_hz);
   return context;
 }
@@ -736,19 +735,6 @@ double SyncEdgeRiseTimeSeconds(Standard standard) {
   // ITU-R BT.1700 Annex 1 Part B Table 2 item f and Table 3 item s: 625 PAL
   // sync/equalizing edge rise/fall 200 ns ± 100 ns measured 10%-90%.
   return 200.0e-9;
-}
-
-double BurstEnvelopeRiseTimeSeconds(Standard standard) {
-  if (standard == Standard::kNtsc || standard == Standard::kPalM) {
-    // SMPTE 170M-2004 Table 2: burst envelope rise 300 ns (+200/-100) 10%-90%
-    // for System M. PAL-M uses the same M-system burst envelope shape.
-    return 300.0e-9;
-  }
-  // ITU-R BT.1700 Annex 1 Part B Table 2 items g/h: define PAL burst placement
-  // and duration, and item e defines line-blanking edge rise of 300 ns ±
-  // 100 ns. This model uses the same time constant to apply a finite PAL burst
-  // gate envelope.
-  return 300.0e-9;
 }
 
 bool IsPalBurstBlankedLine(int line_1based, int colour_frame_parity) {

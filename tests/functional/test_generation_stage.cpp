@@ -37,12 +37,13 @@
 namespace videosynth {
 namespace {
 
+// 625-line PAL burst gate, as the generation stage places it.
 int BurstStartSamples(double sample_rate_hz) {
-  return static_cast<int>(std::lround(sample_rate_hz * 5.6e-6));
+  return videosynth::BurstStartSamples(Standard::kPal, sample_rate_hz);
 }
 
 int BurstEndSamples(double sample_rate_hz) {
-  return static_cast<int>(std::lround(sample_rate_hz * 8.0e-6));
+  return videosynth::BurstEndSamples(Standard::kPal, sample_rate_hz);
 }
 
 // The 625-line PAL subcarrier anchor: +U at 0 degrees at 0H of line 1 in disc

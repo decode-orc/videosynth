@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "videosynth/frame_line_layout.h"
+#include "videosynth/signal_shaping.h"
 #include "videosynth/signal_timing_model.h"
 
 namespace videosynth {
@@ -175,6 +176,48 @@ TEST(SignalTimingModelTest, NtscActiveRasterHasNoHalfPictureLine) {
   EXPECT_EQ(geometry.half_picture_line, 0);
   EXPECT_EQ(ActivePictureEndSamples(geometry, 263),
             geometry.active_window_end_samples);
+}
+
+// ITU-R BT.470-6 Table 2 items 2.14g/h: burst start and duration are taken
+// between the half-amplitude points of the envelope. The gate the model places
+// must put those points at the nominal start and exactly 9 (M/NTSC, M/PAL) or
+// 10 (B,G,H,I/PAL) sub-carrier cycles apart once the envelope ramps are drawn
+// inside it.
+TEST(SignalTimingModelTest, BurstEnvelopeHalfAmplitudePointsMatchBt470) {
+  constexpr double kSamplesPerCycle4fsc = 4.0;
+  constexpr double kDurationToleranceSamples = 1.0e-9;
+  constexpr double kStartToleranceSamples = 0.5;
+  for (Standard standard : {Standard::kPal, Standard::kNtsc, Standard::kPalM}) {
+    const double fs = GetTimingConstants(standard).sample_rate_4fsc_hz;
+    const int gate_start = BurstStartSamples(standard, fs);
+    const int gate_width = BurstEndSamples(standard, fs) - gate_start;
+    const int ramp = BurstRampSamples(standard, fs);
+
+    // Half-amplitude crossings of the drawn envelope, linearly interpolated.
+    double rise_half = -1.0;
+    double fall_half = -1.0;
+    for (int i = 1; i < gate_width; ++i) {
+      const double previous = ShapedGateEnvelope(i - 1, gate_width, ramp);
+      const double current = ShapedGateEnvelope(i, gate_width, ramp);
+      if (rise_half < 0.0 && previous < 0.5 && current >= 0.5) {
+        rise_half = (i - 1) + ((0.5 - previous) / (current - previous));
+      }
+      if (previous >= 0.5 && current < 0.5) {
+        fall_half = (i - 1) + ((previous - 0.5) / (previous - current));
+      }
+    }
+    ASSERT_GE(rise_half, 0.0);
+    ASSERT_GT(fall_half, rise_half);
+
+    EXPECT_NEAR(fall_half - rise_half,
+                kSamplesPerCycle4fsc * BurstDurationCycles(standard),
+                kDurationToleranceSamples)
+        << StandardToString(standard);
+    EXPECT_NEAR(gate_start + rise_half,
+                fs * BurstHalfAmplitudeStartSeconds(standard),
+                kStartToleranceSamples)
+        << StandardToString(standard);
+  }
 }
 
 }  // namespace
