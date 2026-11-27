@@ -2515,7 +2515,7 @@ videosynth-gui --log-level trace --log-file out/videosynth-gui.log
   - **Logging**: [spdlog](https://github.com/gabime/spdlog).
   - **Metadata sidecars**: SQLite3.
   - **EXR stills**: OpenEXR (with zlib).
-  - **Video and audio decode**: the external `ffmpeg`/`ffprobe` programs, run as child processes (no FFmpeg libraries are linked). Every one is started through `ChildProcessReader` (`src/child_process.cpp`), not `popen`. Its pipe is close-on-exec and is created and spawned under one process-wide lock, so a decoder opened on one thread never leaks its pipe into a child started on another. Each child runs in its own process group. A decoder abandoned mid-stream sends that group SIGTERM, then SIGKILL after a 1 s grace period, so teardown never depends on ffmpeg hitting EPIPE.
+  - **Video and audio decode**: the external `ffmpeg`/`ffprobe` programs, run as child processes (no FFmpeg libraries are linked). Every one is started through `ChildProcessReader` (`src/child_process.cpp`), not `popen`. Its pipe is close-on-exec and is created and spawned under one process-wide lock, so a decoder opened on one thread never leaks its pipe into a child started on another. Each child runs in its own process group. A decoder abandoned mid-stream sends that group SIGTERM, then SIGKILL after a 1 s grace period, so teardown never depends on ffmpeg hitting EPIPE. The programs are found on `PATH`; when `/bin/sh` cannot find one (exit status 127, `IsCommandNotFoundStatus`), the probe or decoder reports "`<program>` was not found on PATH" instead of a generic failure.
   - **GUI**: Qt 6 (Widgets, Svg), only when `VIDEOSYNTH_BUILD_GUI` is on.
   - **Testing**: [Google Test](https://github.com/google/googletest), only when `VIDEOSYNTH_BUILD_TESTS` is on.
 
@@ -2523,7 +2523,7 @@ videosynth-gui --log-level trace --log-file out/videosynth-gui.log
 
 ### **Nix Configuration**
 
-The flake's package derivation builds with CMake and Ninja (plus `pkg-config` and `qt6.wrapQtAppsHook`) against yaml-cpp, spdlog, gtest, sqlite, openexr, zlib, ffmpeg, qtbase and qtsvg. It passes `-DCMAKE_BUILD_TYPE=Release`, `-DPROJECT_VERSION_OVERRIDE=<version>`, `-DVIDEOSYNTH_ENABLE_CLANG_TIDY=OFF` and `-DVIDEOSYNTH_BUNDLED_ASSET_DIR=$out/share/videosynth/assets`, and its check phase runs only the unit lane (`ctest -L unit`). The development shell adds Python (with numpy), clang-tools, ccache and the MkDocs environment. Run project workflows inside it with `nix develop "path:$PWD" --command <command>`.
+The flake's package derivation builds with CMake and Ninja (plus `pkg-config` and `qt6.wrapQtAppsHook`) against yaml-cpp, spdlog, gtest, sqlite, openexr, zlib, ffmpeg, qtbase and qtsvg. It passes `-DCMAKE_BUILD_TYPE=Release`, `-DPROJECT_VERSION_OVERRIDE=<version>`, `-DVIDEOSYNTH_ENABLE_CLANG_TIDY=OFF` and `-DVIDEOSYNTH_BUNDLED_ASSET_DIR=$out/share/videosynth/assets`, and its check phase runs only the unit lane (`ctest -L unit`). FFmpeg in `buildInputs` only serves the build, so `qtWrapperArgs` prefixes the FFmpeg `bin/` onto `PATH`; `wrapQtAppsHook` wraps every executable in `bin/`, so the one argument list covers both `videosynth` and `videosynth-gui`. The `checks.runtime-ffmpeg-path` flake check runs the installed CLI under `env -i` (no caller `PATH`) and validates a project whose only section is a bundled MKV, so losing that runtime `PATH` fails `nix flake check`. The development shell adds Python (with numpy), clang-tools, ccache and the MkDocs environment. Run project workflows inside it with `nix develop "path:$PWD" --command <command>`.
 
 ---
 

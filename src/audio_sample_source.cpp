@@ -124,7 +124,9 @@ int FfmpegAudioSampleSource::Read(int count, std::vector<std::int32_t>* left,
     const int status = Close();
     if (status != 0) {
       if (error != nullptr) {
-        *error = "ffmpeg failed while decoding audio.";
+        *error = IsCommandNotFoundStatus(status)
+                     ? FfmpegProgramNotFoundMessage("ffmpeg") + "."
+                     : "ffmpeg failed while decoding audio.";
       }
       return -1;
     }
@@ -158,7 +160,9 @@ bool FfprobeAudioFileProbe::Probe(const std::string& path,
   }
   if (status != 0) {
     if (error != nullptr) {
-      *error = "ffprobe could not read the audio file.";
+      *error = IsCommandNotFoundStatus(status)
+                   ? FfmpegProgramNotFoundMessage("ffprobe") + "."
+                   : "ffprobe could not read the audio file.";
     }
     return false;
   }

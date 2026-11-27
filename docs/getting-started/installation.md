@@ -44,7 +44,7 @@ nix develop "path:$PWD" --command cmake -S . -B build -G Ninja
 nix develop "path:$PWD" --command cmake --build build
 ```
 
-Binaries land in `build/videosynth` (CLI) and `build/videosynth-gui` (GUI).
+Binaries land in `build/videosynth` (CLI) and `build/videosynth-gui` (GUI). They run FFmpeg's `ffmpeg` and `ffprobe` programs from `PATH` to read MKV/MP4 sources and audio files; the development shell provides them, but a binary run outside it needs FFmpeg installed.
 
 Generation is compute bound, so a build with no `CMAKE_BUILD_TYPE` set defaults to `Release` (`-O3 -DNDEBUG`) rather than to an unoptimised build. The chosen type is printed at configure time. Override it for debugging work:
 
@@ -75,7 +75,7 @@ nix develop "path:$PWD" --command ./build/videosynth --project projects/general/
 nix develop "path:$PWD" --command ./build/videosynth-gui
 ```
 
-To build and run the packaged Nix derivation instead of the development shell:
+To build and run the packaged Nix derivation instead of the development shell (its binaries carry FFmpeg on their own runtime `PATH`, so MKV/MP4 and audio sources work without FFmpeg installed separately):
 
 ```bash
 nix run . -- --project projects/general/pal_vits.yaml

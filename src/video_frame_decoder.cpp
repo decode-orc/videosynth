@@ -15,6 +15,7 @@
 #include <sstream>
 #include <string>
 
+#include "videosynth/child_process.h"
 #include "videosynth/progressive_frame_source.h"
 
 namespace videosynth {
@@ -184,7 +185,9 @@ VideoFrameReadStatus FfmpegVideoFrameDecoder::ReadFrame(
     const int status = Close();
     if (status != 0) {
       if (error != nullptr) {
-        *error = "ffmpeg failed while decoding video source.";
+        *error = IsCommandNotFoundStatus(status)
+                     ? FfmpegProgramNotFoundMessage("ffmpeg") + "."
+                     : "ffmpeg failed while decoding video source.";
       }
       return VideoFrameReadStatus::kError;
     }

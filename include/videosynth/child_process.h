@@ -88,4 +88,15 @@ class ChildProcessReader {
 int RunAndCaptureOutput(const std::string& command, std::string* out_output,
                         std::string* error);
 
+// True when a wait status returned by ChildProcessReader::Wait() or
+// RunAndCaptureOutput() means /bin/sh could not find the command's program on
+// PATH: the shell then exits with status 127 (POSIX.1-2017 XCU 2.8.2).
+// Thread-safety: pure function, safe to call concurrently.
+bool IsCommandNotFoundStatus(int wait_status);
+
+// Message for a program that IsCommandNotFoundStatus() reports missing, e.g.
+// "ffprobe was not found on PATH; install FFmpeg or add it to PATH".
+// Thread-safety: pure function, safe to call concurrently.
+std::string FfmpegProgramNotFoundMessage(const std::string& program);
+
 }  // namespace videosynth

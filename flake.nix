@@ -116,6 +116,15 @@
             "-DVIDEOSYNTH_BUNDLED_ASSET_DIR=${placeholder "out"}/share/videosynth/assets"
           ];
 
+          # videosynth reads MKV/MP4 sources and audio files by running the
+          # ffmpeg and ffprobe programs, found on PATH. buildInputs only cover
+          # the build, so the installed binaries carry FFmpeg on their own
+          # runtime PATH. wrapQtAppsHook wraps every executable in bin/, the
+          # CLI included, so this one argument list covers both binaries.
+          qtWrapperArgs = [
+            "--prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.ffmpeg ]}"
+          ];
+
           doCheck = true;
           # Keep the sandboxed check to the fast, mocked unit lane (AGENTS.md
           # §3.1). Functional suites load real media from videosynth-assets/ and
@@ -128,6 +137,37 @@
         packages.docs = videosynth-docs;
 
         checks.default = self.packages.${system}.default;
+
+        # Runs the installed CLI with an empty environment, so no ffmpeg or
+        # ffprobe can come from the caller's PATH, and validates a project
+        # whose only section is a bundled MKV. Validation probes the clip with
+        # ffprobe, so this fails if the package stops carrying FFmpeg on its
+        # runtime PATH (issue #34).
+        checks.runtime-ffmpeg-path =
+          let
+            videosynth = self.packages.${system}.default;
+            project = pkgs.writeText "runtime-ffmpeg-path.yaml" ''
+              project:
+                name: RuntimeFfmpegPath
+                version: "1.0"
+              cvbs_presets:
+                video_standard_preset: PAL
+                sample_encoding_preset: CVBS_TPG21_4FSC
+                signal_state_preset: STANDARD_STABLE_LOCKED
+              output:
+                video_path: "{output}/runtime_ffmpeg_path.cvbs"
+              sections:
+                - name: BundledMkv
+                  type: progressive
+                  source: "{bundled}/mkv/720x576/MOVING_BARS_75.mkv"
+                  duration_frames: all
+            '';
+          in
+          pkgs.runCommand "videosynth-runtime-ffmpeg-path" { } ''
+            env -i HOME="$TMPDIR" \
+              ${videosynth}/bin/videosynth --project ${project} --validate
+            touch $out
+          '';
 
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [

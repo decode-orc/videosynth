@@ -39,6 +39,7 @@ Unknown keys are rejected outright, at every level, naming the offending key and
 
 - The file must exist after [asset root resolution](../reference/asset-roots.md) and be an EXR still (`.exr`) or a video (`.mkv`, `.mp4`).
 - An EXR must match the still profile — single-frame scanline, `R/G/B` `FLOAT`, uncompressed, with standard-matching metadata.
+- A video or audio file is probed with FFmpeg's `ffprobe`, so FFmpeg must be reachable; a missing `ffprobe` is reported as not found on `PATH`.
 - A video must have a video stream, and its container must match its extension (Matroska for `.mkv`, MP4 for `.mp4`).
 - Its raster must be exactly 720×576 (PAL/SECAM) or 720×486 (NTSC/PAL-M). No scaling path exists.
 - Its frame rate must match the output standard — or be 24000/1001 in a section with a `"2:3"` [cadence](../reference/sections.md#cadence) — and be constant; an average rate more than 0.2 % from the base rate is rejected as variable.

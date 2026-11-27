@@ -300,7 +300,9 @@ bool RunFfprobe(const std::string& source, const std::string& arguments,
   }
   if (rc != 0) {
     if (error != nullptr) {
-      *error = "ffprobe failed while probing progressive source profile.";
+      *error = IsCommandNotFoundStatus(rc)
+                   ? FfmpegProgramNotFoundMessage("ffprobe") + "."
+                   : "ffprobe failed while probing progressive source profile.";
     }
     return false;
   }

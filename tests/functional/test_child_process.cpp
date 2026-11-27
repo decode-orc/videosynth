@@ -109,6 +109,29 @@ TEST(ChildProcessTest, RunAndCaptureOutputReportsAFailingCommandsStatus) {
   EXPECT_EQ(WEXITSTATUS(status), 127);
 }
 
+TEST(ChildProcessTest, MissingProgramIsReportedAsCommandNotFound) {
+  std::string output;
+  std::string error;
+  const int status = RunAndCaptureOutput(
+      "videosynth-no-such-command 2>/dev/null", &output, &error);
+  EXPECT_TRUE(IsCommandNotFoundStatus(status));
+}
+
+TEST(ChildProcessTest, OtherExitStatusesAreNotReportedAsCommandNotFound) {
+  std::string output;
+  std::string error;
+  EXPECT_FALSE(
+      IsCommandNotFoundStatus(RunAndCaptureOutput("exit 0", &output, &error)));
+  EXPECT_FALSE(
+      IsCommandNotFoundStatus(RunAndCaptureOutput("exit 3", &output, &error)));
+  EXPECT_FALSE(IsCommandNotFoundStatus(-1));
+}
+
+TEST(ChildProcessTest, NotFoundMessageNamesTheProgramAndPath) {
+  EXPECT_EQ(FfmpegProgramNotFoundMessage("ffprobe"),
+            "ffprobe was not found on PATH; install FFmpeg or add it to PATH");
+}
+
 TEST(ChildProcessTest, DestroyingARunningChildReturnsPromptly) {
   const auto start = std::chrono::steady_clock::now();
   {

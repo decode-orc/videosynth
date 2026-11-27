@@ -38,6 +38,11 @@ extern char** environ;  // NOLINT(readability-redundant-declaration)
 namespace videosynth {
 namespace {
 
+// Exit status POSIX sh reports when a command's program cannot be found.
+// POSIX.1-2017 XCU 2.8.2: "If a command is not found, the exit status shall
+// be 127."
+constexpr int kShellCommandNotFoundExitStatus = 127;
+
 // How long Terminate() lets a child act on SIGTERM before sending SIGKILL.
 constexpr std::chrono::milliseconds kTerminateGrace{1000};
 // How often Terminate() checks whether the child has exited.
@@ -257,6 +262,15 @@ int RunAndCaptureOutput(const std::string& command, std::string* out_output,
     *out_output = std::move(output);
   }
   return status;
+}
+
+bool IsCommandNotFoundStatus(int wait_status) {
+  return wait_status > 0 && WIFEXITED(wait_status) &&
+         WEXITSTATUS(wait_status) == kShellCommandNotFoundExitStatus;
+}
+
+std::string FfmpegProgramNotFoundMessage(const std::string& program) {
+  return program + " was not found on PATH; install FFmpeg or add it to PATH";
 }
 
 }  // namespace videosynth

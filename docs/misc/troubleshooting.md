@@ -106,6 +106,10 @@ Check the path and the [asset root](../reference/asset-roots.md) it uses. The co
 
 The source extension is not `.exr`, `.mkv` or `.mp4`. Remux other containers to Matroska (`ffmpeg -i in.avi -c copy out.mkv`) or re-encode them.
 
+### `ffprobe was not found on PATH; install FFmpeg or add it to PATH.`
+
+videosynth reads MKV/MP4 sources and audio files by running FFmpeg's `ffprobe` and `ffmpeg` programs, looked up on `PATH`; the same wording names `ffmpeg` when decoding is what failed. The Flatpak bundle and the Nix package (`nix run`, `nix shell`, an installed profile) both carry their own FFmpeg, so this only appears for a binary built by hand outside the development shell. Install FFmpeg, or add the directory that holds `ffprobe` and `ffmpeg` to `PATH`. EXR stills need no FFmpeg.
+
 ### `Progressive EXR …` (channels, compression, windows, gamma, framesPerSecond, pixelAspectRatio)
 
 The EXR does not match the still profile: it must be single-frame scanline with `R/G/B` `FLOAT` channels, no compression, full-raster windows, `gamma` 1 and the standard's frame-rate and pixel-aspect metadata. See [Picture sources](../user-manual/sources.md#exr-still-image).
