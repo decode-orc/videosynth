@@ -8,6 +8,7 @@ This directory contains reference media in EXR and MKV formats, plus verificatio
 
 - `assets/exr/`: EXR still-image test patterns organized by resolution.
 - `assets/mkv/`: MKV video assets organized by resolution.
+- `assets/efm/`: EFM data-mode sector images (2 048 user bytes per sector).
 - `docs/`: Format and compliance requirements.
 - `scripts/`: Generation and verification scripts.
 - `sources/`: Committed source data that generators render from (`sources/osm/`: the OpenStreetMap extract for the map stills, under the ODbL — see [sources/osm/LICENSE.md](sources/osm/LICENSE.md)).
@@ -37,6 +38,8 @@ The still generators share [write_exr.sh](scripts/write_exr.sh), which wraps a p
 - [Generate MOVING_BARS_75.mkv for both rasters (shell)](scripts/generate_moving_bars_mkv.sh) — writes `assets/mkv/<raster>/MOVING_BARS_75.mkv`: 75% colour bars in the 704-sample active image, scrolling left 4 pixels per frame for 176 frames (one seamless loop), so the picture chroma moves. Runs in an ad-hoc Nix shell with `ffmpeg`.
 - [Generate FILM_COUNTER_24P.mkv (shell)](scripts/generate_film_counter_mkv.sh) — writes `assets/mkv/720x486/FILM_COUNTER_24P.mkv`: 240 progressive film frames at 24000/1001 fps for 2:3 pulldown. Each frame shows its 0-based frame number in large digits, over a white bar and a 75% colour-bar strip that both move 8 pixels per frame, so pulldown's woven frames show combing. Runs in an ad-hoc Nix shell with `ffmpeg` and the DejaVu fonts.
 
+- [Generate DATA_SECTORS.dat (Python)](scripts/generate_efm_data_image.py) — writes `assets/efm/DATA_SECTORS.dat`: a 36-sector image for the `pal_efm_data` project. Sectors 12–23 are zero-filled, since the project places them on its frames without EFM; every other sector opens with a text line naming its index and header address, followed by a byte pattern unique to the sector. Needs only `python3`.
+
 ## Licence Record
 
 Every bundled asset, with its source, licence, required attribution and generator. "Repository licence" means the GPL-3.0-or-later licence of the videosynth repository. The rows marked *not recorded* predate this record; their origin and licence are still to be confirmed.
@@ -53,6 +56,7 @@ Every bundled asset, with its source, licence, required attribution and generato
 | `exr/TEXT_CARD.exr` | 576 | Synthetic text (font drawn for the card) over a strip of `PHOTO_GALTSTROMS.exr` | CC BY 4.0 (contains the photograph) | "Photo © Simon Inns, CC BY 4.0" | [generate_text_card.sh](scripts/generate_text_card.sh) |
 | `mkv/MOVING_BARS_75.mkv` | both | Synthetic | Repository licence | — | [generate_moving_bars_mkv.sh](scripts/generate_moving_bars_mkv.sh) |
 | `mkv/FILM_COUNTER_24P.mkv` | 486 | Synthetic; DejaVu fonts for the digits | Repository licence | — | [generate_film_counter_mkv.sh](scripts/generate_film_counter_mkv.sh) |
+| `efm/DATA_SECTORS.dat` | — | Synthetic | Repository licence | — | [generate_efm_data_image.py](scripts/generate_efm_data_image.py) |
 | `exr/TESTCARD-F.exr` | 576 | *Not recorded* (UK Test Card F) | *Not recorded* | *Not recorded* | *Not recorded* |
 | `exr/100_BARS.exr`, `exr/75_BARS.exr`, `exr/75_BARS_RED.exr`, `exr/SMPTE_BARS.exr` (576), `exr/SMPTE_BARS_001.exr` (486), `exr/PLUGE.exr`, `exr/MULTIBURST.exr`, `exr/TARTAN.exr` | both | *Not recorded* | *Not recorded* | *Not recorded* | *Not recorded* |
 | `exr/LUMA_RAMP.exr`, `exr/LUMA_RAMP_DOWN.exr`, `exr/VERT_LUMA_RAMP.exr`, `exr/CHROMA_RAMP.exr`, `exr/FULL_RAMP.exr`, `exr/LEGAL_RAMP.exr`, `exr/VALID_RAMPS.exr`, `exr/Y_CB_CR_RAMPS.exr`, `exr/GREY_5H_STEP.exr`, `exr/GREY_10H_STEP.exr`, `exr/GREY_5V_STEP.exr`, `exr/GREY_10V_STEP.exr` | both | *Not recorded* | *Not recorded* | *Not recorded* | *Not recorded* |

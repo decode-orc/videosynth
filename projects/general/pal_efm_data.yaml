@@ -1,0 +1,98 @@
+# PAL LaserDisc EFM Data Example (with a gap)
+#
+# Encodes a small sector image into the EFM channel, as an AIV / LV-ROM disc
+# carries computer data in place of digital audio, and interrupts the channel
+# for four frames in the programme area. It is the reference case for the
+# `.efm` stream's behaviour at frames without EFM (design document, `.efm`
+# timing contract rule 4):
+#
+#   - the run in progress when the signal stops is closed at the first channel
+#     bit of frame 105's span (a channel-frame boundary) and is an ordinary
+#     T3-T11 run; it is the only t-value of frame 105's `efm_frame` row;
+#   - frames 106-108 have no t-values;
+#   - the stream restarts at the first channel bit of frame 109's span with a
+#     new frame sync (first two t-values: the sync's two T11 runs).
+#
+# PAL frame k spans channel bits 294 x 588 x k up to 294 x 588 x (k + 1), so
+# the gap runs from channel bit 18 151 560 (frame 105) to 18 843 048 (frame
+# 109).
+#
+# Disc structure (output frames):
+#   - LeadIn     0-54     table of contents; EFM address 0 at frame 4
+#   - DataA      55-104   pictures 1-50, EFM data
+#   - NoEfm      105-108  pictures 51-54, no EFM signal (the gap)
+#   - DataB      109-158  pictures 55-104, EFM data
+#   - LeadOut    159-183  lead-out subcode
+#
+# The image, `{bundled}/efm/DATA_SECTORS.dat` (36 sectors, see
+# `videosynth-assets/scripts/generate_efm_data_image.py`), starts at address
+# 291, so with the default 150-sector picture offset it covers pictures 47-58:
+# sectors 0-11 before the gap, 12-23 (zero-filled) under it and 24-35 after
+# it. Every other sector is a Mode 0 fill (or a lead-in sector below address
+# 0). Generation warns, as intended, that the 12 sectors under the gap are left
+# out and that the sectors whose CIRC decode window runs into the gap are cut.
+#
+# No biphase codes are declared: the first `programme_area` frame is taken as
+# picture 1, and the sections' `laserdisc.area` drives the EFM disc areas,
+# which keeps the lead-in at the 55-frame minimum of the data mode.
+
+project:
+  name: PalEfmData
+  version: "1.0"
+  description: PAL LaserDisc EFM data — sector image with a four-frame gap without EFM
+
+cvbs_presets:
+  video_standard_preset: PAL
+  sample_encoding_preset: CVBS_U10_4FSC
+  signal_state_preset: STANDARD_STABLE_LOCKED
+
+output:
+  video_path: "{output}/videosynth_pal_efm_data.cvbs"
+
+laserdisc:
+  disc_type: CAV
+  efm_data:
+    image: "{bundled}/efm/DATA_SECTORS.dat"
+    first_address: 291
+
+sections:
+
+  - name: LeadIn
+    type: progressive
+    source: "{bundled}/exr/720x576/PLUGE.exr"
+    duration_frames: 55
+    laserdisc:
+      area: lead_in
+      efm_data: {}
+
+  - name: DataA
+    type: progressive
+    source: "{bundled}/exr/720x576/75_BARS.exr"
+    duration_frames: 50
+    laserdisc:
+      area: programme_area
+      efm_data: {}
+
+  # The gap: these frames carry no EFM signal.
+  - name: NoEfm
+    type: progressive
+    source: "{bundled}/exr/720x576/MULTIBURST.exr"
+    duration_frames: 4
+    laserdisc:
+      area: programme_area
+
+  - name: DataB
+    type: progressive
+    source: "{bundled}/exr/720x576/Y_CB_CR_RAMPS.exr"
+    duration_frames: 50
+    laserdisc:
+      area: programme_area
+      efm_data: {}
+
+  - name: LeadOut
+    type: progressive
+    source: "{bundled}/exr/720x576/PLUGE.exr"
+    duration_frames: 25
+    laserdisc:
+      area: lead_out
+      efm_data: {}

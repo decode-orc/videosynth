@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <vector>
 
 #include "efm_channel_decoder.h"
@@ -325,6 +326,46 @@ TEST(EfmStreamEncoderTest, SkippedFramesKeepTheSubcodeTimelineAndRestart) {
     ASSERT_EQ(second[index].f2_frame, first[index].f2_frame)
         << "frame " << index;
   }
+}
+
+TEST(EfmStreamEncoderTest, GapCutsTheRunAtTheFrameBoundaryAndRestartsOnASync) {
+  constexpr std::size_t kRunFrames = 3 * kFramesPerSubcodeSection;
+  std::vector<F1Frame> frames(kRunFrames);
+  for (std::size_t index = 0; index < frames.size(); ++index) {
+    frames[index].fill(static_cast<std::uint8_t>(index * 13U));
+  }
+  const auto channel_bits = [](const std::vector<std::uint8_t>& t_values) {
+    return std::accumulate(t_values.begin(), t_values.end(), std::size_t{0});
+  };
+
+  EfmStreamEncoder encoder;
+  ASSERT_TRUE(encoder.Begin(MakeTrackTable(75, 300, 75)));
+  std::vector<std::uint8_t> first_run;
+  ASSERT_TRUE(encoder.PushF1Frames(frames.data(), frames.size(), &first_run));
+  const std::size_t before_gap = first_run.size();
+  ASSERT_TRUE(encoder.SkipFrames(5, &first_run));
+
+  // The gap emits exactly one t-value: the run in progress, closed at the
+  // first channel bit of the first skipped frame. Counted from the first bit
+  // of the run, the t-values sum to the run's whole channel-frame span.
+  ASSERT_EQ(first_run.size(), before_gap + 1);
+  EXPECT_EQ(channel_bits(first_run), kRunFrames * kChannelBitsPerFrame);
+  // The merging bits before a frame sync keep the run into the sync legal, so
+  // the cut run is a normal T3-T11 run, not a short fragment.
+  for (const std::uint8_t t_value : first_run) {
+    ASSERT_GE(t_value, kMinRunLengthT);
+    ASSERT_LE(t_value, kMaxRunLengthT);
+  }
+
+  // After the gap the stream restarts on a frame sync: its first one bit opens
+  // the run, so the first t-values are the sync header's two T11 runs.
+  std::vector<std::uint8_t> second_run;
+  ASSERT_TRUE(encoder.PushF1Frames(frames.data(), frames.size(), &second_run));
+  ASSERT_TRUE(encoder.SkipFrames(1, &second_run));
+  ASSERT_GE(second_run.size(), 2U);
+  EXPECT_EQ(second_run[0], kMaxRunLengthT);
+  EXPECT_EQ(second_run[1], kMaxRunLengthT);
+  EXPECT_EQ(channel_bits(second_run), kRunFrames * kChannelBitsPerFrame);
 }
 
 }  // namespace

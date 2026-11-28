@@ -277,7 +277,7 @@ All artefacts are colocated with `output.video_path`:
 | `<name>.meta` | SQLite metadata sidecar |
 | `<name>.dropouts.meta` | SQLite dropout sidecar (schema v5), when any section injects dropouts |
 | `<name>_audio_<pair>.wav` | 48 kHz/24-bit stereo audio per channel pair |
-| `<name>.efm` / `<name>.efm.meta` | LaserDisc digital audio channel stream and its frame index, when `laserdisc.efm_audio` is set |
+| `<name>.efm` / `<name>.efm.meta` | LaserDisc EFM channel stream and its frame index, when `laserdisc.efm_audio` or `laserdisc.efm_data` is set |
 | `<name>.truth` / `<name>.truth.meta` | Picture truth (planar float32 Y/U/V at 4fsc over the active window) and its SQLite sidecar, when `output.truth` is set |
 
 ---
@@ -423,7 +423,7 @@ projects/             Hand-authored example/fixture projects
 scripts/              Project runners and maintenance utilities
 packaging/            Desktop entry, AppStream metadata and Flatpak manifest
 assets/               Application logo and icons
-videosynth-assets/    Bundled media assets (source stills and video)
+videosynth-assets/    Bundled media assets (source stills, video and EFM sector images)
 docs/                 MkDocs sources for the published documentation site
 docs-tech/design/     High-level design specification
 docs-tech/user/       In-repository feature documentation

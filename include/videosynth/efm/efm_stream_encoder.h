@@ -68,7 +68,12 @@ class EfmStreamEncoder {
   // Interrupts the channel stream for `count` channel frames, as where a disc
   // carries no EFM signal: emits the run still in progress, then advances the
   // subcode timeline by `count` frames without emitting anything, and restarts
-  // the CIRC encoder, modulator and T-value encoder. A restarted CIRC encoder
+  // the CIRC encoder, modulator and T-value encoder. The stream stops at a
+  // channel-frame boundary, so the run in progress is closed there as the next
+  // frame sync would have closed it: it is one ordinary T3-T11 t-value,
+  // appended by this call. The next push restarts on a frame sync whose first
+  // one bit, at the first channel bit of channel frame ChannelFrameCount(),
+  // opens a run without emitting a t-value. A restarted CIRC encoder
   // is identical to one that has encoded kCircPipelineLatencyFrames frames of
   // silence, so the interleave across the gap is seamless; symbols of frames
   // pushed in the last kCircDrainFrames before the gap are lost with it.

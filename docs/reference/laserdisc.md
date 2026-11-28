@@ -116,7 +116,15 @@ laserdisc:
 | Below 0 (the EFM lead-in) | A Mode 1 lead-in sector: zero user data, header MIN + A0, time since the start of the stream (ECMA-130 §14.2) |
 | From 0 on, before or after the image (also in a `lead_in` section) | A Mode 0 sector (ECMA-130 §14.1) with its address |
 
-Frames of sections that do not declare `efm_data` carry **no EFM signal**: their `efm_frame` rows have no t-values (except the first frame of the gap, which holds the one t-value that closes the run in progress when the signal stops), and the channel stream restarts after them. Q time keeps counting across the gap. A sector whose CIRC decode window runs into such a frame (the last sector or so of each run) cannot be decoded, and the run reports it.
+Frames of sections that do not declare `efm_data` carry **no EFM signal**, and the channel stream restarts after them. Q time keeps counting across the gap. On the channel-bit clock (588 channel bits per F1 frame, each output frame spanning the F1 frames of its 44.1 kHz samples):
+
+- **Before the gap**, the signal stops at the first channel bit of the first gap frame's span, a channel-frame boundary. The run in progress is closed there, as the next frame sync would have closed it, so it is an ordinary T3–T11 run.
+- **That run's t-value** is the only t-value in the `efm_frame` row of the first gap frame. The gap's other rows have no t-values.
+- **After the gap**, the stream restarts at the first channel bit of the next carrying frame's span with a new frame sync. That sync's first one bit opens the first run, so the first two t-values are the sync's two T11 runs.
+
+A consumer places each stretch of the stream from its first frame's span start rather than by summing t-values across a gap. The [design document](https://github.com/decode-orc/videosynth/blob/main/docs-tech/design/high-level-design.md){target="_blank"} (`.efm` timing contract) gives the exact span formula, and the `pal_efm_data` example project has a gap.
+
+A sector whose CIRC decode window runs into such a frame (the last sector or so of each run) cannot be decoded, and the run reports it.
 
 The subcode is one data track over the whole programme area, with the 2 s pause before track 1. The lead-in carries the table of contents, and the lead-out carries lead-out subcode, as for audio.
 

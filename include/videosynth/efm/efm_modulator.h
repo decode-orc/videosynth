@@ -147,8 +147,10 @@ class TValueEncoder {
   // Emits the run still in progress at the end of the stream. Because no
   // transition terminates it, it is extended to T_min when shorter; a consumer
   // that reconstructs channel bits and truncates to the known stream length
-  // recovers the stream exactly. No-op when no run is pending. Returns false
-  // when `t_values` is null.
+  // recovers the stream exactly. EfmStreamEncoder only flushes at the end of a
+  // channel frame, where the merging bits before the next sync keep the run
+  // at T3 or longer, so the extension never applies to its output. No-op when
+  // no run is pending. Returns false when `t_values` is null.
   bool Flush(std::vector<std::uint8_t>* t_values);
 
   // Discards the pending run.

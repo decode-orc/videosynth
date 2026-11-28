@@ -14,12 +14,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <numeric>
 #include <string>
 #include <vector>
 
 #include "efm_channel_decoder.h"
 #include "videosynth/data_efm_writer.h"
 #include "videosynth/efm/data_sector.h"
+#include "videosynth/efm/efm_modulator.h"
 #include "videosynth/efm/subcode_generator.h"
 #include "videosynth/efm_data_encoder.h"
 
@@ -241,6 +243,72 @@ TEST(EfmDataEncoderTest, FramesWithoutEfmYieldNoTValues) {
   ASSERT_TRUE(encoder.Flush(&tail, &errors));
   EXPECT_TRUE(tail.empty());
   EXPECT_FALSE(encoder.EncodeFrame(0, &tail, &errors));
+}
+
+TEST(EfmDataEncoderTest, GapRowsCloseTheRunAndTheStreamResumesAtTheSpanStart) {
+  const Section data = MakeSection("Data", SectionType::kProgrammeArea, true);
+  const Section video =
+      MakeSection("Video", SectionType::kProgrammeArea, false);
+  const Section more = MakeSection("More", SectionType::kProgrammeArea, true);
+  std::vector<EfmDataFrame> frames;
+  AddFrames(&data, 3, 1, &frames);
+  AddFrames(&video, 2, 4, &frames);
+  AddFrames(&more, 3, 6, &frames);
+
+  MemoryEfmSectorImage image(MakeImage(10));
+  Project project;
+  project.cvbs_presets.video_standard_preset = Standard::kPal;
+  std::vector<std::string> errors;
+  EfmDataLayoutSettings settings;
+  settings.image_sector_count = image.SectorCount();
+  EfmDataLayout layout;
+  ASSERT_TRUE(
+      BuildEfmDataLayout(Standard::kPal, frames, settings, &layout, &errors));
+  efm::TrackTable table;
+  ASSERT_TRUE(BuildEfmDataTrackTable(project, frames, layout, &table, &errors));
+  EfmDataEncoder encoder;
+  ASSERT_TRUE(encoder.Begin(&layout, table, &image, &errors));
+
+  std::vector<std::vector<std::uint8_t>> rows(frames.size());
+  for (std::size_t k = 0; k < frames.size(); ++k) {
+    ASSERT_TRUE(encoder.EncodeFrame(k, &rows[k], &errors));
+  }
+  const auto span_bits = [&layout](std::size_t first, std::size_t end) {
+    return (layout.frame_f1_start[end] - layout.frame_f1_start[first]) *
+           efm::kChannelBitsPerFrame;
+  };
+  const auto sum_bits = [&rows](std::size_t first, std::size_t end) {
+    std::size_t bits = 0;
+    for (std::size_t k = first; k < end; ++k) {
+      bits = std::accumulate(rows[k].begin(), rows[k].end(), bits);
+    }
+    return bits;
+  };
+
+  // Rows 0-2 end within the last T11 of their spans; the gap's first row (3)
+  // holds the one t-value that closes the run exactly at its span start.
+  for (std::size_t k = 1; k <= 3; ++k) {
+    EXPECT_GT(sum_bits(0, k), span_bits(0, k) - efm::kMaxRunLengthT);
+    EXPECT_LE(sum_bits(0, k), span_bits(0, k));
+  }
+  ASSERT_EQ(rows[3].size(), 1U);
+  EXPECT_GE(rows[3][0], efm::kMinRunLengthT);
+  EXPECT_LE(rows[3][0], efm::kMaxRunLengthT);
+  EXPECT_EQ(sum_bits(0, 4), span_bits(0, 3));
+  EXPECT_TRUE(rows[4].empty());
+
+  // The stream resumes on a frame sync at the first bit of frame 5's span, so
+  // t-values summed from there place rows 5 and 6 on their own spans.
+  ASSERT_GE(rows[5].size(), 2U);
+  EXPECT_EQ(rows[5][0], efm::kMaxRunLengthT);
+  EXPECT_EQ(rows[5][1], efm::kMaxRunLengthT);
+  for (std::size_t k = 6; k <= 7; ++k) {
+    EXPECT_GT(sum_bits(5, k), span_bits(5, k) - efm::kMaxRunLengthT);
+    EXPECT_LE(sum_bits(5, k), span_bits(5, k));
+  }
+  std::vector<std::uint8_t> tail;
+  ASSERT_TRUE(encoder.Flush(&tail, &errors));
+  EXPECT_FALSE(tail.empty());
 }
 
 TEST(EfmDataEncoderTest, TrackTableCarriesQControlAndMode) {
