@@ -116,7 +116,7 @@ laserdisc:
 | Below 0 (the EFM lead-in) | A Mode 1 lead-in sector: zero user data, header MIN + A0, time since the start of the stream (ECMA-130 §14.2) |
 | From 0 on, before or after the image (also in a `lead_in` section) | A Mode 0 sector (ECMA-130 §14.1) with its address |
 
-Frames of sections that do not declare `efm_data` carry **no EFM signal**: their `efm_frame` rows have no t-values, and the channel stream restarts after them. Q time keeps counting across the gap. A sector whose CIRC decode window runs into such a frame (the last sector or so of each run) cannot be decoded, and the run reports it.
+Frames of sections that do not declare `efm_data` carry **no EFM signal**: their `efm_frame` rows have no t-values (except the first frame of the gap, which holds the one t-value that closes the run in progress when the signal stops), and the channel stream restarts after them. Q time keeps counting across the gap. A sector whose CIRC decode window runs into such a frame (the last sector or so of each run) cannot be decoded, and the run reports it.
 
 The subcode is one data track over the whole programme area, with the 2 s pause before track 1. The lead-in carries the table of contents, and the lead-out carries lead-out subcode, as for audio.
 

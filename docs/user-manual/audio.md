@@ -178,6 +178,10 @@ Because it depends only on the disc area, a project can produce a proper EFM dis
 
 Time zero is common to video frame 0, WAV sample 0, EFM source sample 0 and Q absolute time 00:00:00. The only structural delay is the CIRC interleave — 108 F1 frames, about 14.69 ms — and the stream is deliberately *not* pre-compensated for it, so the shared datum with the video and WAV timelines holds. A complementary decoder emits that much warm-up silence and is then sample-exact against the source.
 
+Time zero is the **first stored sample** of video frame 0, the same instant as WAV sample 0 in the CVBS specification, and not 0H of frame line 1. Channel bit 0 of the `.efm` stream (the first bit of the first frame sync) falls at that instant. 0H is ½ of a 4fsc period earlier for PAL and PAL-M, and 57/90 earlier for NTSC (about 35–44 ns). Add this offset to any EFM-to-video timing measured from 0H, such as the IEC 60857 Amd 2 §13.3 time delay.
+
+Each video frame *k* spans the F1 frames from ⌊S<sub>k</sub> / 6⌋ up to, but not including, ⌊S<sub>k+1</sub> / 6⌋, with 588 channel bits per F1 frame. S<sub>k</sub> is the number of 44.1 kHz samples in frames 0 … k − 1: 1764 per frame for PAL. NTSC and PAL-M use the SMPTE 272M 100-frame sequence of 1472 and 1471 samples, 147 147 samples per 100 frames. A t-value is listed in the `efm_frame` row of the frame in which its run *completes*. The final row also holds the CIRC drain written when the stream ends.
+
 ## A complete EFM example
 
 ```yaml

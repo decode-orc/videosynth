@@ -68,9 +68,10 @@ struct EfmDataSlot {
 // offset + 2).
 struct EfmDataLayout {
   // F1-frame index at which each output frame starts; one more entry than
-  // there are frames, the last being the stream length. Frame k spans
-  // floor(samples before k / 6) F1 frames, the 44.1 kHz sampling grid of the
-  // channel (IEC 60856/60857:1986 Amd 2, 13.2).
+  // there are frames, the last being the stream length. Frame k starts at F1
+  // frame floor(samples before k / 6) and runs up to the start of frame k + 1,
+  // the 44.1 kHz sampling grid of the channel (IEC 60856/60857:1986 Amd 2,
+  // 13.2). See the HLD's .efm timing contract.
   std::vector<std::size_t> frame_f1_start;
   // True for frames whose section declares laserdisc.efm_data.
   std::vector<bool> frame_carries_efm;
