@@ -176,8 +176,9 @@ void DataEfmWriter::LogPlacementSummary() {
   if (layout_.unrecoverable_image_sectors > 0) {
     logger_->Warning(
         "EFM data: " + std::to_string(layout_.unrecoverable_image_sectors) +
-        " placed image sectors end too close to a frame without EFM to be "
-        "decoded (CIRC decode window), the first at address " +
+        " placed image sectors end too close to a frame without EFM or the "
+        "end of the stream to be decoded (CIRC decode window), the first at "
+        "address " +
         std::to_string(layout_.first_unrecoverable_address) + ".");
   }
   if (layout_.picture_mismatch_frames > 0) {

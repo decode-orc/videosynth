@@ -362,21 +362,25 @@ void VerifyEfmOutput(Standard standard, const std::vector<SectionPlan>& plans,
   ASSERT_TRUE(std::filesystem::exists(efm_path));
   ASSERT_TRUE(std::filesystem::exists(efm_meta_path));
 
-  // Expected stream geometry: one F1 frame per six sampling periods and one
-  // channel frame per F1 frame, plus the CIRC flush (ECMA-130, C.9).
+  // Expected stream geometry: one channel frame per whole F1 frame of six
+  // sampling periods. The stream ends with the last video frame's span, so a
+  // trailing partial F1 frame and the CIRC drain are not carried. span_end[k]
+  // is the channel bit at which output frame k's span ends.
   std::size_t total_samples = 0;
   std::size_t frame_count = 0;
+  std::vector<std::size_t> span_end;
   for (const SectionPlan& plan : plans) {
     for (int frame = 0; frame < plan.duration_frames; ++frame) {
       total_samples += static_cast<std::size_t>(EfmAudioSamplesForFrame(
           standard, static_cast<std::int64_t>(frame_count) +
                         static_cast<std::int64_t>(frame)));
+      span_end.push_back((total_samples / efm::kStereoSamplesPerF1Frame) *
+                         efm::kChannelBitsPerFrame);
     }
     frame_count += static_cast<std::size_t>(plan.duration_frames);
   }
   const std::size_t expected_f1_frames =
-      (total_samples + efm::kStereoSamplesPerF1Frame - 1U) /
-      efm::kStereoSamplesPerF1Frame;
+      total_samples / efm::kStereoSamplesPerF1Frame;
 
   // efm-extension-format.md, "Binary Data File": bits 3-0 are the t-value and
   // bits 7-4 the producer's doubt. A synthesised stream is certain throughout,
@@ -396,7 +400,7 @@ void VerifyEfmOutput(Standard standard, const std::vector<SectionPlan>& plans,
   // Decode: the helper asserts a sync header every 588 channel bits.
   const std::vector<DecodedFrame> frames =
       TestChannelDecoder().Decode(t_values);
-  ASSERT_EQ(frames.size(), expected_f1_frames + efm::kCircDrainFrames);
+  ASSERT_EQ(frames.size(), expected_f1_frames);
 
   // ---- Subcode ----
   EfmTrackLayout layout;
@@ -494,11 +498,16 @@ void VerifyEfmOutput(Standard standard, const std::vector<SectionPlan>& plans,
   }
 
   // Discarding the CIRC warm-up leaves the source samples with zero net offset
-  // (EFM implementation plan, Timing Alignment Contract).
+  // (EFM implementation plan, Timing Alignment Contract). The stream is not
+  // drained past its last frame, so the F1 frames pushed in the last
+  // kCircPipelineLatencyFrames are not fully carried and are not compared.
   const std::size_t warm_up =
       efm::kCircPipelineLatencyFrames * efm::kStereoSamplesPerF1Frame;
-  ASSERT_GE(decoded_left.size(), warm_up + total_samples);
-  for (std::size_t index = 0; index < total_samples; ++index) {
+  const std::size_t decodable_samples =
+      (expected_f1_frames - efm::kCircPipelineLatencyFrames) *
+      efm::kStereoSamplesPerF1Frame;
+  ASSERT_EQ(decoded_left.size(), warm_up + decodable_samples);
+  for (std::size_t index = 0; index < decodable_samples; ++index) {
     ASSERT_EQ(decoded_left[warm_up + index], reference_left[index])
         << "sample " << index;
     ASSERT_EQ(decoded_right[warm_up + index], reference_right[index])
@@ -515,14 +524,25 @@ void VerifyEfmOutput(Standard standard, const std::vector<SectionPlan>& plans,
 
   // The extension sidecar indexes one frame per stored video frame and covers
   // the whole binary file (efm-extension-format.md §Frame Validity Rules).
+  // Every row ends within the last T11 of its frame's span (HLD .efm timing
+  // contract, rule 3); the final row ends exactly at its span end, where the
+  // run in progress is closed, and nothing follows the last video frame.
   const std::vector<EfmFrameRow> index_rows = ReadEfmFrameRows(efm_meta_path);
   ASSERT_EQ(index_rows.size(), frame_count);
   std::int64_t running_offset = 0;
+  std::size_t running_bits = 0;
   for (std::size_t index = 0; index < index_rows.size(); ++index) {
     ASSERT_EQ(index_rows[index].frame_id, static_cast<std::int64_t>(index));
     ASSERT_EQ(index_rows[index].t_value_offset, running_offset);
+    for (std::int64_t t = 0; t < index_rows[index].t_value_count; ++t) {
+      running_bits += t_values[static_cast<std::size_t>(running_offset + t)];
+    }
     running_offset += index_rows[index].t_value_count;
+    ASSERT_LE(running_bits, span_end[index]) << "row " << index;
+    ASSERT_GT(running_bits + efm::kMaxRunLengthT, span_end[index])
+        << "row " << index;
   }
+  EXPECT_EQ(running_bits, span_end.back());
   EXPECT_EQ(running_offset, static_cast<std::int64_t>(t_values.size()));
 
   std::filesystem::remove(wav_path);

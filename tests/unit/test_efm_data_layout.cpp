@@ -183,8 +183,10 @@ TEST(EfmDataLayoutTest, FramesWithoutEfmLeaveTheirSectorsOut) {
   EXPECT_EQ(layout.first_omitted_address, 0);
 
   // Sections 58 and 59 end within 98 + 111 F1 frames of the gap at F1 frame
-  // 20 x 294 = 5880; section 57 (5586 + 209 = 5795) still decodes.
-  EXPECT_EQ(layout.unrecoverable_image_sectors, 2U);
+  // 20 x 294 = 5880; section 57 (5586 + 209 = 5795) still decodes. The end of
+  // the stream at F1 frame 40 x 294 = 11760 cuts sections 118 and 119
+  // (addresses 271 and 272) in the same way: the pipeline is not drained.
+  EXPECT_EQ(layout.unrecoverable_image_sectors, 4U);
   EXPECT_EQ(layout.first_unrecoverable_address, 58 + 153);
   EXPECT_EQ(layout.picture_mismatch_frames, 0U);
 }

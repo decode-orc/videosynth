@@ -180,7 +180,9 @@ Time zero is common to video frame 0, WAV sample 0, EFM source sample 0 and Q ab
 
 Time zero is the **first stored sample** of video frame 0, the same instant as WAV sample 0 in the CVBS specification, and not 0H of frame line 1. Channel bit 0 of the `.efm` stream (the first bit of the first frame sync) falls at that instant. 0H is ½ of a 4fsc period earlier for PAL and PAL-M, and 57/90 earlier for NTSC (about 35–44 ns). Add this offset to any EFM-to-video timing measured from 0H, such as the IEC 60857 Amd 2 §13.3 time delay.
 
-Each video frame *k* spans the F1 frames from ⌊S<sub>k</sub> / 6⌋ up to, but not including, ⌊S<sub>k+1</sub> / 6⌋, with 588 channel bits per F1 frame. S<sub>k</sub> is the number of 44.1 kHz samples in frames 0 … k − 1: 1764 per frame for PAL. NTSC and PAL-M use the SMPTE 272M 100-frame sequence of 1472 and 1471 samples, 147 147 samples per 100 frames. A t-value is listed in the `efm_frame` row of the frame in which its run *completes*. The final row also holds the CIRC drain written when the stream ends.
+Each video frame *k* spans the F1 frames from ⌊S<sub>k</sub> / 6⌋ up to, but not including, ⌊S<sub>k+1</sub> / 6⌋, with 588 channel bits per F1 frame. S<sub>k</sub> is the number of 44.1 kHz samples in frames 0 … k − 1: 1764 per frame for PAL. NTSC and PAL-M use the SMPTE 272M 100-frame sequence of 1472 and 1471 samples, 147 147 samples per 100 frames. A t-value is listed in the `efm_frame` row of the frame in which its run *completes*, so every row ends within the last 11 channel bits of its frame's span.
+
+The stream ends with the last video frame's span, as a capture does. Nothing follows the last video frame: the CIRC pipeline is not drained, a trailing partial F1 frame (NTSC and PAL-M) is not carried, and the run in progress is closed at the end of the span as an ordinary T3–T11 run, the last t-value of the final row. The audio of the last 108 F1 frames (about 14.69 ms) is therefore not fully carried: a decoder recovers the source up to that point and no further.
 
 ## A complete EFM example
 

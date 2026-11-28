@@ -135,9 +135,10 @@ bool EfmDataEncoder::Flush(std::vector<std::uint8_t>* t_values,
   }
   const bool last_carries =
       !layout_->frame_carries_efm.empty() && layout_->frame_carries_efm.back();
-  // A stream ending in a carrying frame drains the CIRC pipeline, as for
-  // audio; one ending without EFM already emitted its last run.
-  const bool ok = last_carries ? encoder_.Flush(t_values)
+  // A stream ending in a carrying frame ends with that frame's span, as for
+  // audio, without draining the CIRC pipeline; one ending without EFM already
+  // emitted its last run.
+  const bool ok = last_carries ? encoder_.Finish(t_values)
                                : encoder_.SkipFrames(0, t_values);
   if (!ok) {
     errors->push_back("EFM data encoder failed to flush.");

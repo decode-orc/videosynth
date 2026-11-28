@@ -124,7 +124,9 @@ Frames of sections that do not declare `efm_data` carry **no EFM signal**, and t
 
 A consumer places each stretch of the stream from its first frame's span start rather than by summing t-values across a gap. The [design document](https://github.com/decode-orc/videosynth/blob/main/docs-tech/design/high-level-design.md){target="_blank"} (`.efm` timing contract) gives the exact span formula, and the `pal_efm_data` example project has a gap.
 
-A sector whose CIRC decode window runs into such a frame (the last sector or so of each run) cannot be decoded, and the run reports it.
+The stream ends in the same way at the end of the last output frame's span: the run in progress is closed there, and the CIRC pipeline is not drained past it.
+
+A sector whose CIRC decode window runs into a frame without EFM, or into the end of the stream (the last sector or so of each run), cannot be decoded, and the run reports it.
 
 The subcode is one data track over the whole programme area, with the 2 s pause before track 1. The lead-in carries the table of contents, and the lead-out carries lead-out subcode, as for audio.
 

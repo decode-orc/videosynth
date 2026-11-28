@@ -138,6 +138,16 @@ bool EfmStreamEncoder::SkipFrames(std::size_t count,
   return true;
 }
 
+bool EfmStreamEncoder::Finish(std::vector<std::uint8_t>* t_values) {
+  if (!begun_ || t_values == nullptr) {
+    return false;
+  }
+  // The samples of a partial F1 frame belong to the frame that straddles the
+  // end of the stream, which the stream does not carry.
+  assembler_.Reset();
+  return t_value_encoder_.Flush(t_values);
+}
+
 bool EfmStreamEncoder::Flush(std::vector<std::uint8_t>* t_values) {
   if (!begun_ || t_values == nullptr) {
     return false;

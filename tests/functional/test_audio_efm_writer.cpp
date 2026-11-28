@@ -168,15 +168,15 @@ TEST(AudioEfmWriterTest, WritesTValueStreamForTheSelectedPair) {
   }
 
   // The run lengths tile the channel frames of the encoded stream, one channel
-  // frame per six stereo samples plus the flushed CIRC pipeline.
+  // frame per six stereo samples, and end with the last frame: the CIRC
+  // pipeline is not drained past it.
   const std::size_t expected_frames =
-      ((2U * kSamplesPerFrame) / efm::kStereoSamplesPerF1Frame) +
-      efm::kCircDrainFrames;
+      (2U * kSamplesPerFrame) / efm::kStereoSamplesPerF1Frame;
   std::size_t total_bits = 0;
   for (const std::uint8_t byte : bytes) {
     total_bits += efm::TValueOfByte(byte);
   }
-  EXPECT_GE(total_bits, expected_frames * efm::kChannelBitsPerFrame);
+  EXPECT_EQ(total_bits, expected_frames * efm::kChannelBitsPerFrame);
 
   std::filesystem::remove(expected_audio_path);
   std::filesystem::remove(std::filesystem::temp_directory_path() /

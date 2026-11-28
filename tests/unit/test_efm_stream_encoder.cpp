@@ -227,6 +227,64 @@ TEST(EfmStreamEncoderTest, PartialFramesArePaddedWithDigitalSilenceOnFlush) {
   }
 }
 
+TEST(EfmStreamEncoderTest, FinishEndsTheStreamAtTheLastChannelFrame) {
+  const TrackTable table = MakeTrackTable(75, 300, 75);
+  // 250 whole F1 frames and four stereo samples of a partial one.
+  std::vector<std::int16_t> left;
+  std::vector<std::int16_t> right;
+  MakeSamples((std::size_t{6} * 250U) + 4U, &left, &right);
+
+  EfmStreamEncoder encoder;
+  ASSERT_TRUE(encoder.Begin(table));
+  std::vector<std::uint8_t> t_values;
+  ASSERT_TRUE(encoder.PushSamples(left, right, &t_values));
+  const std::size_t pushed = t_values.size();
+  ASSERT_TRUE(encoder.Finish(&t_values));
+
+  // One closing t-value, no drain: the runs tile exactly the 250 channel
+  // frames, and the partial F1 frame is discarded.
+  EXPECT_EQ(t_values.size(), pushed + 1U);
+  EXPECT_EQ(encoder.ChannelFrameCount(), 250U);
+  std::size_t total_bits = 0;
+  for (const std::uint8_t t_value : t_values) {
+    ASSERT_GE(t_value, kMinRunLengthT);
+    ASSERT_LE(t_value, kMaxRunLengthT);
+    total_bits += t_value;
+  }
+  EXPECT_EQ(total_bits, 250U * kChannelBitsPerFrame);
+  EXPECT_EQ(TestChannelDecoder().Decode(t_values).size(), 250U);
+}
+
+TEST(EfmStreamEncoderTest, FinishMatchesTheDrainedStreamUpToItsEnd) {
+  const TrackTable table = MakeTrackTable(75, 300, 75);
+  std::vector<std::int16_t> left;
+  std::vector<std::int16_t> right;
+  MakeSamples(std::size_t{6} * 300U, &left, &right);
+
+  EfmStreamEncoder encoder;
+  ASSERT_TRUE(encoder.Begin(table));
+  std::vector<std::uint8_t> finished;
+  ASSERT_TRUE(encoder.PushSamples(left, right, &finished));
+  ASSERT_TRUE(encoder.Finish(&finished));
+
+  // Every channel frame but the cut run matches the drained encoding.
+  const std::vector<DecodedFrame> cut = TestChannelDecoder().Decode(finished);
+  const std::vector<DecodedFrame> drained =
+      TestChannelDecoder().Decode(EncodeStream(table, left, right));
+  ASSERT_EQ(cut.size(), 300U);
+  for (std::size_t index = 0; index < cut.size(); ++index) {
+    ASSERT_EQ(cut[index].f2_frame, drained[index].f2_frame)
+        << "frame " << index;
+    ASSERT_EQ(cut[index].control_symbol, drained[index].control_symbol)
+        << "frame " << index;
+  }
+
+  EfmStreamEncoder unbegun;
+  EXPECT_FALSE(unbegun.Finish(&finished));
+  ASSERT_TRUE(unbegun.Begin(table));
+  EXPECT_FALSE(unbegun.Finish(nullptr));
+}
+
 TEST(EfmStreamEncoderTest, ResetRestoresTheConstructedState) {
   const TrackTable table = MakeTrackTable(75, 300, 75);
   std::vector<std::int16_t> left;

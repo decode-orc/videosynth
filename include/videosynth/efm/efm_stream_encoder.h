@@ -83,9 +83,21 @@ class EfmStreamEncoder {
 
   // Pads the pending F1 frame with digital silence, flushes the CIRC pipeline
   // so every pushed sample is fully represented in the output, and emits the
-  // final run length. Returns false when Begin has not succeeded or `t_values`
-  // is null.
+  // final run length. The drained stream runs kCircDrainFrames channel frames
+  // past the last pushed frame, so it suits a complete round trip through a
+  // decoder, not a capture that ends with its last video frame (see Finish).
+  // Returns false when Begin has not succeeded or `t_values` is null.
   bool Flush(std::vector<std::uint8_t>* t_values);
+
+  // Ends the stream at the end of the last emitted channel frame, as a capture
+  // ends with its last video frame: stereo samples pending in a partial F1
+  // frame are discarded (they lie beyond that frame boundary), the CIRC
+  // pipeline is not drained, and the run in progress is closed at the boundary
+  // as at the start of a gap (SkipFrames), appending one ordinary T3-T11
+  // t-value. Symbols of the frames pushed in the last kCircDrainFrames are
+  // therefore incomplete in the stream. Returns false when Begin has not
+  // succeeded or `t_values` is null.
+  bool Finish(std::vector<std::uint8_t>* t_values);
 
   // Number of channel frames emitted so far.
   std::size_t ChannelFrameCount() const { return frame_index_; }

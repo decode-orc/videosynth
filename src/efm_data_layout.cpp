@@ -11,8 +11,6 @@
 
 #include "videosynth/efm_data_layout.h"
 
-#include <limits>
-
 #include "videosynth/efm/audio_frame_assembler.h"
 #include "videosynth/efm/circ_encoder.h"
 #include "videosynth/efm/subcode_generator.h"
@@ -113,12 +111,12 @@ bool BuildEfmDataLayout(Standard standard,
   layout->frame_f1_start.push_back(total_f1);
 
   // Which subcode sections lie wholly in carrying frames, and where each
-  // carrying run ends (the end of the stream counts as no end: the CIRC
-  // pipeline is flushed there).
+  // carrying run ends. The end of the stream ends a run like a gap does: the
+  // stream stops with the last frame's span and the CIRC pipeline is not
+  // drained past it.
   const std::size_t section_count = total_f1 / kFramesPerSection;
   layout->section_carried.assign(section_count, false);
   std::vector<std::size_t> run_end(section_count, 0);
-  constexpr std::size_t kStreamEnd = std::numeric_limits<std::size_t>::max();
   // The F1 index at which the carrying run containing each frame ends,
   // computed backwards in one pass.
   std::vector<std::size_t> frame_run_end(frames.size(), 0);
@@ -126,13 +124,9 @@ bool BuildEfmDataLayout(Standard standard,
     if (!layout->frame_carries_efm[k]) {
       continue;
     }
-    if (k + 1 == frames.size()) {
-      frame_run_end[k] = kStreamEnd;
-    } else if (layout->frame_carries_efm[k + 1]) {
-      frame_run_end[k] = frame_run_end[k + 1];
-    } else {
-      frame_run_end[k] = layout->frame_f1_start[k + 1];
-    }
+    frame_run_end[k] = k + 1 < frames.size() && layout->frame_carries_efm[k + 1]
+                           ? frame_run_end[k + 1]
+                           : layout->frame_f1_start[k + 1];
   }
   {
     std::size_t k = 0;
@@ -215,8 +209,7 @@ bool BuildEfmDataLayout(Standard standard,
     }
     ++layout->placed_image_sectors;
     const auto s = static_cast<std::size_t>(section);
-    if (run_end[s] != kStreamEnd &&
-        (s * kFramesPerSection) + decode_window > run_end[s]) {
+    if ((s * kFramesPerSection) + decode_window > run_end[s]) {
       ++layout->unrecoverable_image_sectors;
       if (layout->first_unrecoverable_address < 0) {
         layout->first_unrecoverable_address = address;

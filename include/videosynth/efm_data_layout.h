@@ -97,8 +97,9 @@ struct EfmDataLayout {
   // Image indices of the sectors left out, in order.
   std::vector<std::size_t> omitted_image_indices;
   // Placed image sectors a decoder cannot recover because a frame without
-  // EFM follows within the CIRC decode window (98 + kCircDrainFrames F1
-  // frames), and the address of the first of them (-1 when none).
+  // EFM, or the end of the stream, follows within the CIRC decode window
+  // (98 + kCircDrainFrames F1 frames), and the address of the first of them
+  // (-1 when none).
   std::size_t unrecoverable_image_sectors = 0;
   std::int64_t first_unrecoverable_address = -1;
   // Frames whose picture number disagrees with the anchor's continuous count,

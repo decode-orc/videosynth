@@ -89,13 +89,15 @@ bool AudioEfmWriter::FinalizeWrite(std::vector<std::string>* errors) {
   }
 
   std::vector<std::uint8_t> t_values;
-  if (!encoder_.Flush(&t_values)) {
-    errors->push_back("EFM audio encoder failed to flush for: " + file_.path());
+  if (!encoder_.Finish(&t_values)) {
+    errors->push_back("EFM audio encoder failed to finish for: " +
+                      file_.path());
     file_.Abort();
     return false;
   }
-  // The CIRC-pipeline residue extends the last frame's run rather than
-  // becoming an unindexed tail.
+  // The stream ends with the last frame's span, as a capture does: the CIRC
+  // pipeline is not drained past it. The run closed at the span end completes
+  // there, so it belongs to the last frame's row.
   if (!file_.AppendToLastFrame(t_values, errors)) {
     file_.Abort();
     return false;
