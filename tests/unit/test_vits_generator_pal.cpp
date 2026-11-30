@@ -105,6 +105,18 @@ double CorrelateAmplitude(const std::vector<SampleFixed>& samples,
   return count > 0 ? (2.0 * sum / static_cast<double>(count)) : 0.0;
 }
 
+// Quadrature amplitude of a tone at frequency_hz over a window, independent of
+// its phase.
+double ToneAmplitude(const std::vector<SampleFixed>& samples,
+                     double sample_rate_hz, double start_us, double end_us,
+                     double frequency_hz) {
+  const double in_phase = CorrelateAmplitude(samples, sample_rate_hz, start_us,
+                                             end_us, frequency_hz, 0.0);
+  const double quadrature = CorrelateAmplitude(
+      samples, sample_rate_hz, start_us, end_us, frequency_hz, kPi / 2.0);
+  return std::hypot(in_phase, quadrature);
+}
+
 }  // namespace
 
 // vits17 (PAL, frame line 17) conformance tests
@@ -256,6 +268,83 @@ TEST(VitsGeneratorPalTest, ItuMultiburstBurstTrainFrequencies) {
   const double amp_4_0 =
       WindowAbsMean(rendered.c_samples_mv, pal.sample_rate_4fsc_hz, 43.5, 46.0);
   EXPECT_GT(amp_4_0, kExpectedAmplitude * 0.5);
+}
+
+// laserdisc-multiburst (PAL LaserVision, frame line 20) conformance tests
+// Spec: IEC 60856 §9.1.3 Figure 8 — 80 %/20 % reference bars on a 50 % grey
+// pedestal, then packets at 0.5, 1.3, 2.3, 4.2, 4.8 and 5.8 MHz, 60 % of
+// 0.70 V p-p.
+
+TEST(VitsGeneratorPalTest, LaserdiscMultiburstReferenceBars) {
+  const TimingConstants pal = GetTimingConstants(Standard::kPal);
+  const VitsRenderedLine rendered = RenderCatalogType("laserdisc-multiburst");
+
+  EXPECT_NEAR(
+      WindowMean(rendered.y_samples_mv, pal.sample_rate_4fsc_hz, 13.0, 15.0),
+      560.0, 5.0);
+  EXPECT_NEAR(
+      WindowMean(rendered.y_samples_mv, pal.sample_rate_4fsc_hz, 17.0, 19.0),
+      140.0, 5.0);
+  EXPECT_NEAR(
+      WindowMean(rendered.y_samples_mv, pal.sample_rate_4fsc_hz, 21.0, 23.0),
+      350.0, 5.0);
+}
+
+TEST(VitsGeneratorPalTest, LaserdiscMultiburstPacketsUseFigure8Frequencies) {
+  const TimingConstants pal = GetTimingConstants(Standard::kPal);
+  const VitsRenderedLine rendered = RenderCatalogType("laserdisc-multiburst");
+
+  struct Packet {
+    double start_us;
+    double end_us;
+    double frequency_mhz;
+  };
+  // Windows sit inside each packet, clear of its 0.2 µs gate ramps.
+  const Packet packets[] = {
+      {24.5, 27.5, 0.5}, {30.5, 34.5, 1.3}, {36.5, 40.5, 2.3},
+      {42.5, 46.5, 4.2}, {48.5, 52.5, 4.8}, {54.5, 59.5, 5.8},
+  };
+  for (const Packet& packet : packets) {
+    const double amplitude = ToneAmplitude(
+        rendered.c_samples_mv, pal.sample_rate_4fsc_hz, packet.start_us,
+        packet.end_us, packet.frequency_mhz * 1.0e6);
+    EXPECT_NEAR(amplitude, 210.0, 21.0) << packet.frequency_mhz << " MHz";
+  }
+}
+
+TEST(VitsGeneratorPalTest, LaserdiscMultiburstDiffersFromCcirLine18Packets) {
+  const TimingConstants pal = GetTimingConstants(Standard::kPal);
+  const VitsRenderedLine rendered = RenderCatalogType("laserdisc-multiburst");
+
+  // The CCIR line-18 multiburst puts 1.0, 2.0 and 4.0 MHz in these slots;
+  // Figure 8 replaces them with 1.3, 2.3 and 4.2 MHz.
+  EXPECT_LT(ToneAmplitude(rendered.c_samples_mv, pal.sample_rate_4fsc_hz, 30.5,
+                          34.5, 1.0e6),
+            60.0);
+  EXPECT_LT(ToneAmplitude(rendered.c_samples_mv, pal.sample_rate_4fsc_hz, 36.5,
+                          40.5, 2.0e6),
+            60.0);
+  EXPECT_LT(ToneAmplitude(rendered.c_samples_mv, pal.sample_rate_4fsc_hz, 42.5,
+                          46.5, 4.0e6),
+            60.0);
+}
+
+TEST(VitsGeneratorPalTest, LaserdiscMultiburstPacketsStartAtZeroPhase) {
+  const TimingConstants pal = GetTimingConstants(Standard::kPal);
+  const VitsRenderedLine rendered = RenderCatalogType("laserdisc-multiburst");
+
+  // A zero-phase start rises from zero: the first quarter cycle of the
+  // 0.5 MHz packet (24.0-24.5 µs) is non-negative.
+  const int start =
+      static_cast<int>(std::lround(24.0e-6 * pal.sample_rate_4fsc_hz));
+  const int end =
+      static_cast<int>(std::lround(24.5e-6 * pal.sample_rate_4fsc_hz));
+  for (int i = start; i < end; ++i) {
+    EXPECT_GE(SampleFixedToMillivolts(
+                  rendered.c_samples_mv[static_cast<std::size_t>(i)]),
+              -0.5)
+        << "sample " << i;
+  }
 }
 
 // uk-national (PAL, frame line 19) conformance tests

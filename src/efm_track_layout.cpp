@@ -104,6 +104,7 @@ bool BuildEfmTrackLayout(
   layout->table.video_system = standard == Standard::kPal
                                    ? efm::VideoSystem::kPal
                                    : efm::VideoSystem::kNtsc;
+  layout->table.digital_sound = options.digital_sound;
 
   std::size_t total_samples = 0;
   const std::vector<SectionRun> runs =

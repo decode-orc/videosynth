@@ -438,6 +438,10 @@ A soundtrack comes from the section's own video, so an EXR still has none. Use a
 
 A warning will say that no section declares the pair named in `laserdisc.efm_audio`. Add an `audio:` block declaring that pair to at least one section.
 
+### `programme_status '…' has audio/video mode N; a PAL disc with EFM does not record the analogue audio subcarriers`
+
+On a PAL disc the EFM signal replaces the analogue sound carriers, and the programme status code declares that with audio/video mode 2, X4 = `0010` (IEC 60856 Amd 2 §13.4, Appendix C). Set the code's fifth hex digit to `2` and its sixth to the matching Hamming check `7` — for example `8DC027` (CX on) or `8BA027` (CX off), with your own X3 digit in fourth place. The GUI's **Programme Status Code** dialog builds the code for you.
+
 ### `laserdisc.efm_data and laserdisc.efm_audio cannot be used together`
 
 A disc has one EFM channel, carrying either digital audio or data. Remove one of the two blocks.

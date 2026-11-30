@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "videosynth/biphase_types.h"
+#include "videosynth/biphase_utils.h"
 #include "videosynth/cav_code_generator.h"
 #include "videosynth/dropout_scale.h"
 #include "videosynth/film_cadence.h"
@@ -2632,6 +2633,59 @@ void ValidateEfmAudioOutput(const videosynth::Project& project,
   }
 }
 
+// Warns when a PAL disc with an EFM channel carries a programme status code
+// whose audio/video mode is not 2. IEC 60856 Amendment 2 §13.4: with EFM the
+// analogue audio subcarriers are not recorded, which the status code states as
+// mode 2 (X4 = 0010, Appendix C.1). The code is a value the project supplies,
+// so the mismatch is reported rather than corrected.
+void ValidateProgrammeStatusForEfm(const videosynth::Project& project,
+                                   videosynth::ValidationResult* result) {
+  if (result == nullptr ||
+      project.cvbs_presets.video_standard_preset !=
+          videosynth::Standard::kPal ||
+      (!project.laserdisc.efm_audio.enabled &&
+       !project.laserdisc.efm_data.enabled)) {
+    return;
+  }
+
+  // Programme status code 8 CX1 CX2 X3 X4 X5: X4 is bits 7-4.
+  constexpr uint32_t kAudioVideoModeShift = 4U;
+  constexpr uint32_t kNibbleMask = 0x0FU;
+  constexpr uint32_t kAudioSubcarriersOffMode = 2U;
+
+  for (const videosynth::Section& section : project.sections) {
+    for (const videosynth::Section::LineInjection& injection :
+         section.line_injections) {
+      if (Lowercase(injection.type) != "laserdisc") {
+        continue;
+      }
+      for (const videosynth::Section::LineInjectionCode& code :
+           injection.codes) {
+        if (code.code_type != "programme_status" ||
+            !code.programme_status_specified) {
+          continue;
+        }
+        const std::optional<uint32_t> value =
+            videosynth::ParseBiphaseHexCode(code.programme_status);
+        if (!value) {
+          continue;  // Reported by the biphase injection stage.
+        }
+        const uint32_t mode = (*value >> kAudioVideoModeShift) & kNibbleMask;
+        if (mode == kAudioSubcarriersOffMode) {
+          continue;
+        }
+        result->warnings.push_back(
+            "laserdisc: section '" + section.name + "' programme_status '" +
+            code.programme_status + "' has audio/video mode " +
+            std::to_string(mode) +
+            "; a PAL disc with EFM does not record the analogue audio "
+            "subcarriers, so its status code is mode 2 (IEC 60856 Amendment 2 "
+            "§13.4, Appendix C).");
+      }
+    }
+  }
+}
+
 // Validates the EFM data channel: the project-level `laserdisc.efm_data`
 // settings and the sections that declare `laserdisc.efm_data`.
 void ValidateEfmDataOutput(const videosynth::Project& project,
@@ -3091,6 +3145,7 @@ ValidationResult ProjectValidator::Validate(const Project& project) {
 
   ValidateEfmAudioOutput(project, &result);
   ValidateEfmDataOutput(project, &result);
+  ValidateProgrammeStatusForEfm(project, &result);
   ValidateTruthOutput(project, &result);
   ValidateAudioContainerOutput(project, &result);
 

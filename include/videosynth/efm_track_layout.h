@@ -57,6 +57,10 @@ struct EfmTrackLayoutOptions {
   // after the first programme-area frame is moved back to it. Unset, the
   // areas follow the sections.
   std::optional<std::int64_t> programme_start_section;
+
+  // Digital sound the lead-in TOC identifies in the A0 entry's P FRAME
+  // (IEC 60856:1986 Amd 2, 13.5.2 / IEC 60857:1986 Amd 2, 13.6.2).
+  efm::DigitalSound digital_sound = efm::DigitalSound::kStereo;
 };
 
 // Builds the track table for `output_frame_sections` — the section shown by

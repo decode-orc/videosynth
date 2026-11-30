@@ -75,7 +75,8 @@ std::vector<int> DefaultVitsLines(Standard standard,
 
 // The spec-required VITS set for a laserdisc of this standard, each placed on
 // its laserdisc VBI line(s) — the one-click "laserdisc placement" preset.
-//   PAL:        uk-national on 19/332, vits20 on 20/333 (IEC 60856 §9.1.3).
+//   PAL:        vits17 on 19, laserdisc-multiburst on 20, itu-composite on
+//               332, itu-combination on 333 (IEC 60856 §9.1.3, Figs 7-10).
 //   NTSC/PAL-M: virs on 19/282, ntc7-composite on 20, ntc7-combination on 283
 //               (IEC 60857 §9.1.3 VIRS, §9.1.4 composite/combination ITS).
 std::vector<VitsInjection> LaserdiscVitsSet(Standard standard);

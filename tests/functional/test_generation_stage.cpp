@@ -1557,6 +1557,119 @@ TEST(GenerationStageTest, PalLaserdiscPilotBurstAmplitudeMatchesSpec) {
   EXPECT_NEAR(min_mv, -600.0, 20.0);
 }
 
+// Timing of one PAL pilot-burst pulse, measured from its sync falling-edge
+// mid-point (the -150 mV crossing), in microseconds.
+struct PilotBurstPulseTiming {
+  double burst_start_us = 0.0;  // p
+  double burst_end_us = 0.0;    // t_1 (line sync) or t_e (equalizing)
+  double pulse_width_us = 0.0;  // between half-amplitude points
+};
+
+PilotBurstPulseTiming MeasurePilotBurstPulse(const std::vector<SampleFixed>& y,
+                                             int search_from,
+                                             double sample_rate_hz) {
+  constexpr double kHalfSyncMv = -150.0;
+  constexpr double kSyncTipMv = -300.0;
+  // The burst swings ±300 mV about sync tip at about 250 mV per sample, so a
+  // 30 mV threshold finds its ends to within a sample while ignoring the few
+  // mV the lattice-delay interpolation spreads beyond them.
+  constexpr double kBurstThresholdMv = 30.0;
+  const auto mv = [&y](int index) {
+    return SampleFixedToMillivolts(y[static_cast<std::size_t>(index)]);
+  };
+  // Linear interpolation of the crossing between samples i - 1 and i.
+  const auto crossing = [&mv](int i) {
+    const double a = mv(i - 1);
+    const double b = mv(i);
+    return static_cast<double>(i - 1) + ((kHalfSyncMv - a) / (b - a));
+  };
+
+  int fall = search_from;
+  while (mv(fall) > kHalfSyncMv) {
+    ++fall;
+  }
+  const double fall_mid = crossing(fall);
+
+  // The rising edge: the burst's peaks also cross -150 mV, so take the first
+  // upward crossing that then stays above -150 mV for longer than a burst
+  // period (about 4.7 samples).
+  int rise = fall + 20;
+  while (true) {
+    bool settled = true;
+    for (int k = 0; k < 6; ++k) {
+      if (mv(rise + k) <= kHalfSyncMv) {
+        settled = false;
+        break;
+      }
+    }
+    if (settled && mv(rise - 1) <= kHalfSyncMv) {
+      break;
+    }
+    ++rise;
+  }
+  const double rise_mid = crossing(rise);
+
+  // Skip the falling edge's own settling, then find the first burst sample.
+  int burst_start = static_cast<int>(std::ceil(fall_mid)) + 3;
+  while (std::abs(mv(burst_start) - kSyncTipMv) <= kBurstThresholdMv) {
+    ++burst_start;
+  }
+  int burst_end = static_cast<int>(std::floor(rise_mid)) - 3;
+  while (std::abs(mv(burst_end) - kSyncTipMv) <= kBurstThresholdMv) {
+    --burst_end;
+  }
+
+  PilotBurstPulseTiming timing;
+  timing.burst_start_us =
+      (static_cast<double>(burst_start) - fall_mid) / sample_rate_hz * 1.0e6;
+  timing.burst_end_us =
+      (static_cast<double>(burst_end + 1) - fall_mid) / sample_rate_hz * 1.0e6;
+  timing.pulse_width_us = (rise_mid - fall_mid) / sample_rate_hz * 1.0e6;
+  return timing;
+}
+
+// IEC 60856 §9.1.2 Figures 6 and 6a: the burst starts p = 0.5 ± 0.1 µs after
+// the sync falling-edge mid-point and, with q = 13.5 periods, ends
+// t_1 = 4.1 ± 0.1 µs after it on a line-sync pulse.
+TEST(GenerationStageTest, PalLaserdiscPilotBurstLineSyncTimingMatchesFigure6) {
+  const Project project = MakePalPilotBurstProject();
+  const TimingConstants timing = GetTimingConstants(Standard::kPal);
+
+  GenerationStage stage;
+  std::vector<SampleFixed> y_mv, c_mv;
+  std::vector<std::string> errors;
+  ASSERT_TRUE(stage.Generate(project, &y_mv, &c_mv, &errors));
+  ASSERT_TRUE(errors.empty());
+
+  const PilotBurstPulseTiming pulse = MeasurePilotBurstPulse(
+      y_mv, PalLineSampleOffset(10) - 8, timing.sample_rate_4fsc_hz);
+  EXPECT_NEAR(pulse.pulse_width_us, 4.7, 0.2);
+  EXPECT_NEAR(pulse.burst_start_us, 0.5, 0.1);
+  EXPECT_NEAR(pulse.burst_end_us, 4.1, 0.1);
+}
+
+// IEC 60856 Figure 6a: on an equalizing pulse the burst (r = 6 periods) ends
+// t_e = 2.1 ± 0.1 µs after the pulse's leading edge.
+TEST(GenerationStageTest,
+     PalLaserdiscPilotBurstEqualizingTimingMatchesFigure6a) {
+  const Project project = MakePalPilotBurstProject();
+  const TimingConstants timing = GetTimingConstants(Standard::kPal);
+
+  GenerationStage stage;
+  std::vector<SampleFixed> y_mv, c_mv;
+  std::vector<std::string> errors;
+  ASSERT_TRUE(stage.Generate(project, &y_mv, &c_mv, &errors));
+  ASSERT_TRUE(errors.empty());
+
+  // ITU-R BT.1700 Annex 1 Part B Figure 3: line 4 carries two equalizing
+  // pulses; measure the first.
+  const PilotBurstPulseTiming pulse = MeasurePilotBurstPulse(
+      y_mv, PalLineSampleOffset(4) - 8, timing.sample_rate_4fsc_hz);
+  EXPECT_NEAR(pulse.pulse_width_us, 2.35, 0.1);
+  EXPECT_NEAR(pulse.burst_start_us, 0.5, 0.1);
+  EXPECT_NEAR(pulse.burst_end_us, 2.1, 0.1);
+}
+
 // Active-picture samples (luma) must be unaffected by the pilot burst flag.
 TEST(GenerationStageTest, PalLaserdiscPilotBurstDoesNotAffectActivePicture) {
   const Project project_burst = MakePalPilotBurstProject();
@@ -1658,10 +1771,15 @@ TEST(GenerationStageTest, PalLaserdiscPilotBurstAppliedToBroadSyncPulses) {
   const int flat_end = line_offset + vsync_samples - ramp_samples;
   ASSERT_LT(flat_start, flat_end);
 
-  // IEC 60856 §9.1.2 fig 6iii: q = 13.5 periods of 3.75 MHz.
+  // IEC 60856 §9.1.2 fig 6iii: the burst starts p = 0.5 µs after the
+  // falling-edge mid-point (0H, within a sample of the line's first sample)
+  // and lasts q = 13.5 periods of 3.75 MHz. The start is rounded up to a
+  // whole sample, so allow one sample more.
+  const int p_samples =
+      static_cast<int>(std::ceil(0.5e-6 * timing.sample_rate_4fsc_hz)) + 1;
   const int q_samples =
       static_cast<int>(std::lround(13.5 * timing.sample_rate_4fsc_hz / 3.75e6));
-  const int burst_end = flat_start + q_samples;
+  const int burst_end = line_offset + p_samples + q_samples;
   ASSERT_LT(burst_end, flat_end)
       << "Broad pulse must be far longer than 13.5 pilot-burst periods";
 

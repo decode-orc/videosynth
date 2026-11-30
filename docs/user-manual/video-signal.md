@@ -137,7 +137,7 @@ laserdisc:
   pilot_burst: true
 ```
 
-Superimposes a 3.75 MHz (240 × f_H) sinusoidal burst at ±300 mV on **every** sync pulse in the luma channel, per IEC 60856 §9.1.2. Laserdisc players use it as a tracking reference.
+Superimposes a 3.75 MHz (240 × f_H) burst at ±300 mV on **every** sync pulse in the luma channel, per IEC 60856 §9.1.2. Laserdisc players use it as a time-base reference. Each burst starts 0.5 µs after the sync falling-edge mid-point and runs 13.5 periods on line and field-sync pulses or 6 periods on equalizing pulses (IEC 60856 Figures 6 and 6a).
 
 PAL only — enabling it on an NTSC project is a validation error. Pair it with a signed or raw sample encoding so the −600 mV trough survives quantisation.
 

@@ -2259,6 +2259,58 @@ TEST(ProjectValidatorTest, WarnsWhenNoSectionCarriesEfmData) {
   EXPECT_TRUE(ContainsMessage(result.warnings, "no section declares"));
 }
 
+// Adds a laserdisc programme_status code to `section`.
+void AddProgrammeStatus(Section* section, const std::string& status) {
+  Section::LineInjectionCode code;
+  code.code_type = "programme_status";
+  code.programme_status = status;
+  code.programme_status_specified = true;
+  Section::LineInjection injection;
+  injection.type = "laserdisc";
+  injection.codes.push_back(code);
+  section->line_injections.push_back(injection);
+}
+
+TEST(ProjectValidatorTest, WarnsWhenPalEfmStatusCodeIsNotModeTwo) {
+  ProjectValidator validator;
+
+  // X4 = 0 (stereo): the analogue subcarriers are claimed present.
+  Project audio = MakeEfmProject();
+  AddProgrammeStatus(&audio.sections[1], "8DC000");
+  EXPECT_TRUE(ContainsMessage(validator.Validate(audio).warnings,
+                              "is mode 2 (IEC 60856 Amendment 2"));
+
+  Project data = MakeEfmDataProject();
+  AddProgrammeStatus(&data.sections[1], "0x8BA000");
+  EXPECT_TRUE(ContainsMessage(validator.Validate(data).warnings,
+                              "has audio/video mode 0"));
+}
+
+TEST(ProjectValidatorTest, AcceptsPalEfmStatusCodeInModeTwo) {
+  ProjectValidator validator;
+  Project project = MakeEfmProject();
+  // X4 = 2 (audio subcarriers off), X5 its Hamming check.
+  AddProgrammeStatus(&project.sections[1], "8DC027");
+  EXPECT_FALSE(ContainsMessage(validator.Validate(project).warnings,
+                               "audio/video mode"));
+}
+
+TEST(ProjectValidatorTest, StatusCodeModeIsNotCheckedWithoutEfmOrOffPal) {
+  ProjectValidator validator;
+
+  Project analogue = MakeEfmProject();
+  analogue.laserdisc.efm_audio = EfmAudioOutput{};
+  AddProgrammeStatus(&analogue.sections[1], "8DC000");
+  EXPECT_FALSE(ContainsMessage(validator.Validate(analogue).warnings,
+                               "audio/video mode"));
+
+  Project ntsc = MakeEfmProject();
+  ntsc.cvbs_presets.video_standard_preset = Standard::kNtsc;
+  AddProgrammeStatus(&ntsc.sections[1], "8DC000");
+  EXPECT_FALSE(
+      ContainsMessage(validator.Validate(ntsc).warnings, "audio/video mode"));
+}
+
 TEST(ProjectValidatorTest, AcceptsEfmAudioWithDeclaredPairAndLeadIn) {
   ProjectValidator validator;
   const ValidationResult result = validator.Validate(MakeEfmProject());

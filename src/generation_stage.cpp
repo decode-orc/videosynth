@@ -240,6 +240,11 @@ double WrapPhaseRad(double phase_rad) {
 // centred on sync tip (−300 mV), giving ±300 mV swing.
 constexpr double kPilotBurstFreqHz = 3.75e6;
 constexpr double kPilotBurstAmplitudeMv = 300.0;
+// IEC 60856 §9.1.2 fig 6: p = 0.5 ± 0.1 µs from the sync falling-edge
+// mid-point to the start of the pilot burst. With q = 13.5 periods this puts
+// the end of a line-sync burst at t_1 = 4.1 µs, and with r = 6 periods the end
+// of an equalizing-pulse burst at t_e = 2.1 µs (fig 6a).
+constexpr double kPilotBurstStartDelaySeconds = 0.5e-6;
 
 double SyncEdgeRiseTimeSeconds(Standard standard);
 std::vector<generation_detail::LinePulsePlan> BuildLinePulsePlans(
@@ -654,7 +659,8 @@ std::vector<LinePulsePlan> BuildLinePulsePlans(
 std::vector<generation_detail::PilotBurstLine> BuildPilotBurstLines(
     const SampledSynthesisContext& synth,
     const generation_detail::SyncPulseTables& pulse_waveforms,
-    double pilot_omega, int pilot_q_samples, int pilot_r_samples) {
+    double pilot_omega, double pilot_p_samples, int pilot_q_samples,
+    int pilot_r_samples) {
   std::vector<generation_detail::PilotBurstLine> pilot_lines(
       synth.line_sample_counts.size());
 
@@ -680,12 +686,14 @@ std::vector<generation_detail::PilotBurstLine> BuildPilotBurstLines(
       const int max_burst_samples = (segment.kind == SyncPulseKind::kEqualizing)
                                         ? pilot_r_samples
                                         : pilot_q_samples;
-      // The burst rides the pulse's flat sync tip: from one sample past the
-      // end of the falling edge to the start of the rising edge.
+      // The burst starts p after the falling edge's mid-point and rides the
+      // pulse's flat sync tip, never starting before one sample past the end
+      // of the falling edge nor running into the rising edge.
       const double half_edge =
           0.5 * static_cast<double>(synth.sync_rise_samples - 1);
       const auto flat_start = static_cast<int>(
-          std::ceil(waveform.fall_half_time + half_edge + 1.0));
+          std::ceil(std::max(waveform.fall_half_time + pilot_p_samples,
+                             waveform.fall_half_time + half_edge + 1.0)));
       const int flat_end = std::min(
           {static_cast<int>(std::floor(waveform.rise_half_time - half_edge)),
            line_samples, flat_start + max_burst_samples});
@@ -1249,11 +1257,13 @@ bool GenerationStage::SynthesisResourceCache::Build(
           ? static_cast<int>(std::lround(6.0 * out->timing.sample_rate_4fsc_hz /
                                          kPilotBurstFreqHz))
           : 0;
+  const double pilot_p_samples =
+      kPilotBurstStartDelaySeconds * out->timing.sample_rate_4fsc_hz;
   out->pilot_burst_lines =
       out->pal_pilot_burst
           ? BuildPilotBurstLines(out->synth, out->pulse_waveforms,
-                                 out->pilot_omega, out->pilot_q_samples,
-                                 out->pilot_r_samples)
+                                 out->pilot_omega, pilot_p_samples,
+                                 out->pilot_q_samples, out->pilot_r_samples)
           : std::vector<generation_detail::PilotBurstLine>{};
 
   std::string vits_error;

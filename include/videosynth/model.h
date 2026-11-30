@@ -804,10 +804,17 @@ struct EfmDataOutput {
 // 60908-1999 EFM channel stream (IEC 60856:1986 Amd 2 clause 13 for PAL, IEC
 // 60857:1986 Amd 2 clause 13 for NTSC) and written alongside that pair's WAV
 // file. The WAV output for the pair is unaffected.
+// Digital sound carried by the EFM audio channel, as the lead-in TOC
+// identifies it in the A0 entry's P FRAME (IEC 60856:1986 Amd 2, 13.5.2: PAL
+// 22 stereo, 23 bilingual; IEC 60857:1986 Amd 2, 13.6.2: NTSC 12 stereo, 13
+// bilingual). It changes only that identification code, not the audio.
+enum class EfmAudioSound { kStereo, kBilingual };
+
 struct EfmAudioOutput {
   bool enabled = false;
   // Channel-pair number 0–7, matching AudioChannelPair::pair.
   int pair = 0;
+  EfmAudioSound sound = EfmAudioSound::kStereo;
 };
 
 // Container selection for the audio channel pair WAV files (YAML
@@ -1304,7 +1311,7 @@ inline bool operator==(const Section& a, const Section& b) {
 }
 
 inline bool operator==(const EfmAudioOutput& a, const EfmAudioOutput& b) {
-  return a.enabled == b.enabled && a.pair == b.pair;
+  return a.enabled == b.enabled && a.pair == b.pair && a.sound == b.sound;
 }
 
 inline bool operator==(const EfmDataOutput& a, const EfmDataOutput& b) {

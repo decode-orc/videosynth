@@ -82,7 +82,7 @@ VitsDefinition Definition(Standard standard, std::string vits_type,
 
 std::vector<VitsDefinition> BuildCatalog() {
   std::vector<VitsDefinition> catalog;
-  catalog.reserve(11);
+  catalog.reserve(12);
 
   {
     VitsDefinition definition = Definition(
@@ -166,6 +166,59 @@ std::vector<VitsDefinition> BuildCatalog() {
                   "reference_bars", "grey_pedestal"),
         Composite("burst_train", VitsCompositeMode::kSerial,
                   {"burst_0_5", "burst_1_0", "burst_2_0", "burst_4_0",
+                   "burst_4_8", "burst_5_8"}),
+    };
+    definition.render_order = {"grey_pedestal", "reference_bar_pair",
+                               "burst_train"};
+    catalog.push_back(std::move(definition));
+  }
+
+  {
+    // IEC 60856 §9.1.3 Figure 8: the LaserVision PAL line-20 multiburst. The
+    // bars and packet timing follow the CCIR Rec. 473-3 Annex I multiburst
+    // (itu-multiburst), but the packets are 0.5, 1.3, 2.3, 4.2, 4.8 and
+    // 5.8 MHz ± 2 %, at 60 % of 0.70 V p-p, starting and stopping at zero
+    // phase. Each packet starts at zero phase; the 5.8 MHz packet ends after
+    // 34.5 cycles (5.948 µs) so that it also stops at a zero crossing — the
+    // other packets already hold a whole or half number of cycles.
+    VitsDefinition definition =
+        Definition(Standard::kPal, "laserdisc-multiburst", 20,
+                   VitsLevelsUnit::kMillivolts, 0.20, 0.40);
+    definition.primitives = {
+        Primitive("positive_reference_boost", VitsPrimitiveType::kColourBar,
+                  VitsSignalComponent::kY, VitsCombineMode::kAdd, 12.0, 16.0,
+                  0.200, 210.0),
+        Primitive("grey_pedestal", VitsPrimitiveType::kColourBar,
+                  VitsSignalComponent::kY, VitsCombineMode::kReplace, 12.0,
+                  62.0, 0.200, 350.0),
+        Primitive("negative_reference_boost", VitsPrimitiveType::kColourBar,
+                  VitsSignalComponent::kY, VitsCombineMode::kAdd, 16.0, 20.0,
+                  0.200, -210.0),
+        Primitive("burst_0_5", VitsPrimitiveType::kBurst,
+                  VitsSignalComponent::kC, VitsCombineMode::kAdd, 24.0, 28.0,
+                  0.200, 210.0, 0.0, 0.500),
+        Primitive("burst_1_3", VitsPrimitiveType::kBurst,
+                  VitsSignalComponent::kC, VitsCombineMode::kAdd, 30.0, 35.0,
+                  0.200, 210.0, 0.0, 1.300),
+        Primitive("burst_2_3", VitsPrimitiveType::kBurst,
+                  VitsSignalComponent::kC, VitsCombineMode::kAdd, 36.0, 41.0,
+                  0.200, 210.0, 0.0, 2.300),
+        Primitive("burst_4_2", VitsPrimitiveType::kBurst,
+                  VitsSignalComponent::kC, VitsCombineMode::kAdd, 42.0, 47.0,
+                  0.200, 210.0, 0.0, 4.200),
+        Primitive("burst_4_8", VitsPrimitiveType::kBurst,
+                  VitsSignalComponent::kC, VitsCombineMode::kAdd, 48.0, 53.0,
+                  0.200, 210.0, 0.0, 4.800),
+        Primitive("burst_5_8", VitsPrimitiveType::kBurst,
+                  VitsSignalComponent::kC, VitsCombineMode::kAdd, 54.0,
+                  54.0 + (34.5 / 5.8), 0.200, 210.0, 0.0, 5.800),
+    };
+    definition.composites = {
+        Composite("reference_bar_pair", VitsCompositeMode::kSerial,
+                  {"positive_reference_boost", "negative_reference_boost"},
+                  "reference_bars", "grey_pedestal"),
+        Composite("burst_train", VitsCompositeMode::kSerial,
+                  {"burst_0_5", "burst_1_3", "burst_2_3", "burst_4_2",
                    "burst_4_8", "burst_5_8"}),
     };
     definition.render_order = {"grey_pedestal", "reference_bar_pair",

@@ -428,6 +428,32 @@ TEST(EfmSubcodeGeneratorTest, LeadInCarriesTheVideoSystemIdentification) {
   EXPECT_EQ(section.QPayload()[kPointTimeByte + 2], 0x12U);
 }
 
+TEST(EfmSubcodeGeneratorTest, LeadInIdentifiesDigitalBilingualSound) {
+  TrackTable pal_table = MakeDiscTable(VideoSystem::kPal);
+  pal_table.digital_sound = DigitalSound::kBilingual;
+  SubcodeGenerator pal_generator;
+  ASSERT_TRUE(pal_generator.Begin(pal_table));
+  // IEC 60856:1986 Amd 2, 13.5.2: P frame 23 = PAL LV disc with digital
+  // bilingual sound.
+  EXPECT_EQ(pal_generator.TocItems()[2].point_time.frames,
+            kVideoSystemIdentificationPalBilingual);
+
+  TrackTable ntsc_table = MakeDiscTable(VideoSystem::kNtsc);
+  ntsc_table.digital_sound = DigitalSound::kBilingual;
+  SubcodeGenerator ntsc_generator;
+  ASSERT_TRUE(ntsc_generator.Begin(ntsc_table));
+  // IEC 60857:1986 Amd 2, 13.6.2: P frame 13 = NTSC LV disc with digital
+  // bilingual sound.
+  EXPECT_EQ(ntsc_generator.TocItems()[2].point_time.frames,
+            kVideoSystemIdentificationNtscBilingual);
+
+  SubcodeSection section;
+  ASSERT_TRUE(pal_generator.GenerateSection(2 * kTocItemRepeats, &section));
+  EXPECT_EQ(section.QPayload()[kPointTimeByte + 2], 0x23U);
+  ASSERT_TRUE(ntsc_generator.GenerateSection(2 * kTocItemRepeats, &section));
+  EXPECT_EQ(section.QPayload()[kPointTimeByte + 2], 0x13U);
+}
+
 TEST(EfmSubcodeGeneratorTest, ProgrammeOnlyTableEmitsNoToc) {
   TrackTable table;
   table.entries.push_back({SubcodeArea::kProgramme, 1, 0, 600});

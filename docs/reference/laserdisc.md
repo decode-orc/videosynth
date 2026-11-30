@@ -45,7 +45,7 @@ It determines which `code_type` values the validator accepts, and setting it tur
 
 ## `pilot_burst`
 
-Superimposes a 3.75 MHz (240 × f_H) sinusoidal burst at ±300 mV on every sync pulse in the luma channel — IEC 60856 §9.1.2.
+Superimposes a 3.75 MHz (240 × f_H) burst at ±300 mV on every sync pulse in the luma channel — IEC 60856 §9.1.2. Each burst starts p = 0.5 µs after the sync falling-edge mid-point and lasts q = 13.5 periods on line and field-sync pulses or r = 6 periods on equalizing pulses (Figure 6), so it ends 4.1 µs (t₁) or 2.1 µs (t_e) after the leading edge (Figure 6a). The rest of a broad field-sync pulse stays at sync tip.
 
 **PAL only.** Enabling it on an NTSC or PAL-M project is a validation error.
 
@@ -65,9 +65,19 @@ Its presence enables LaserDisc EFM digital audio output for one channel pair. Om
 
 PAL uses the 625-line definition of IEC 60856 Amd 2 clause 13. NTSC and PAL-M use the 525-line definition of IEC 60857 Amd 2 clause 13: no LaserVision standard names PAL-M, and a PAL-M disc is a 525-line disc at the NTSC frame rate, so it takes the NTSC sample sequence and identifies as a 525-line disc in its table of contents.
 
-| Key | Type | Required | Range |
-|-----|------|----------|-------|
-| `pair` | int | Yes | 0–7 |
+| Key | Type | Required | Range | Default |
+|-----|------|----------|-------|---------|
+| `pair` | int | Yes | 0–7 | — |
+| `sound` | string | No | `stereo`, `bilingual` | `stereo` |
+
+`sound` sets the video system identification code that the lead-in table of contents carries in the P FRAME field of its A0 entry: 22 (stereo) or 23 (bilingual) on PAL — IEC 60856 Amd 2 §13.5.2 — and 12 or 13 on NTSC and PAL-M — IEC 60857 Amd 2 §13.6.2. It changes only that code; the encoded audio is the same channel pair either way.
+
+```yaml
+laserdisc:
+  efm_audio:
+    pair: 0
+    sound: bilingual
+```
 
 Constraints:
 
@@ -78,6 +88,15 @@ Constraints:
 | No section declares `pair` — nothing to encode, no `.efm` written | Warning |
 | A `programme_area` section under 4 s (6 s for the first) | Warning |
 | No `lead_in` section, so no table of contents | Warning |
+| PAL: a section's `programme_status` code is not audio/video mode 2 (also with `efm_data`) | Warning |
+
+With EFM on a PAL disc the analogue audio subcarriers are not recorded, and the programme status code says so with audio/video mode 2 (X4 = `0010`) — IEC 60856 Amd 2 §13.4 and Appendix C. The code is a value the project supplies, so videosynth warns rather than changing it:
+
+```text
+laserdisc: section 'Programme' programme_status '8DC000' has audio/video mode 0;
+a PAL disc with EFM does not record the analogue audio subcarriers, so its status
+code is mode 2 (IEC 60856 Amendment 2 §13.4, Appendix C).
+```
 
 The disc areas come from each section's [`laserdisc.area`](section-laserdisc.md#area): a lead-in carries the table of contents, each programme-area section is one EFM track and the lead-out carries lead-out subcode. The pair's tone parameters are declared only in the per-section [`audio:`](section-audio.md) blocks; its 48 kHz WAV track is written as normal and is unaffected. The `.efm` and `.efm.meta` files are written beside the video output — see [output](output.md#video_path) and [Audio](../user-manual/audio.md#laserdisc-efm-digital-audio).
 
@@ -156,7 +175,7 @@ The LaserVision pressing and replay channel: the FM-beat herringbone recorded on
 
 ## Rules
 
-- An empty block, an unknown key, a non-string `disc_type`, a non-boolean `pilot_burst` or `vbi_burst`, a non-integer `efm_audio.pair`, an `efm_data` block without `image`, an unknown `efm_data` key, a non-integer `efm_data` number or a `q_control` other than `data`, `data_copy_permitted` or `audio` is a parse error.
+- An empty block, an unknown key, a non-string `disc_type`, a non-boolean `pilot_burst` or `vbi_burst`, a non-integer `efm_audio.pair`, an `efm_audio.sound` other than `stereo` or `bilingual`, an `efm_data` block without `image`, an unknown `efm_data` key, a non-integer `efm_data` number or a `q_control` other than `data`, `data_copy_permitted` or `audio` is a parse error.
 - `disc_type` other than `CAV` or `CLV` is a validation error, as is a section with biphase codes in a project without `disc_type`.
 - A section with a `laserdisc` block in a project without one is a validation error.
 - The whole block on a SECAM project is a validation error.

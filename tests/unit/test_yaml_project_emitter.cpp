@@ -423,6 +423,24 @@ sections:
 )");
 }
 
+TEST(YamlProjectEmitterTest, EfmAudioOutputRoundTripsBilingualSound) {
+  ExpectRoundTrip(R"(
+cvbs_presets:
+  video_standard_preset: PAL
+output:
+  video_path: out/video.cvbs
+laserdisc:
+  efm_audio:
+    pair: 0
+    sound: bilingual
+sections:
+  - name: Bars
+    type: progressive
+    source: assets/bars.exr
+    duration_frames: 10
+)");
+}
+
 TEST(YamlProjectEmitterTest, EfmDataRoundTripsSettingsAndSectionFlag) {
   ExpectRoundTrip(R"(
 cvbs_presets:

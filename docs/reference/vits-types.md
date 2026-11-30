@@ -16,7 +16,8 @@ Line numbers are 1-based and sequential across the whole frame, so PAL field 2 l
 | `vits_type` | Signal | Recommended line | Reference |
 |-------------|--------|------------------|-----------|
 | `vits17` | EBU/CCIR primary insertion test signal | 17 (field 1) | EBU/CCIR |
-| `itu-multiburst` | ITU multiburst for PAL systems B, D, G, H, I | 18 (field 1) | ITU-R |
+| `itu-multiburst` | ITU multiburst for PAL systems B, D, G, H, I — packets at 0.5, 1.0, 2.0, 4.0, 4.8 and 5.8 MHz | 18 (field 1) | ITU-R |
+| `laserdisc-multiburst` | LaserVision PAL line-20 multiburst — 80 %/20 % bars, then packets at 0.5, 1.3, 2.3, 4.2, 4.8 and 5.8 MHz, 60 % of 0.70 V p-p on a 50 % pedestal | 20 (field 1) | IEC 60856 §9.1.3 Figure 8 |
 | `uk-national` | IBA/EBU UK national insertion test signal, PAL-I | 19 (field 1) | IBA/EBU |
 | `vits20` | IBA/EBU UK ITS-2 chrominance amplitude reference | 20 (field 1) | IBA/EBU |
 | `itu-composite` | ITU PAL composite insertion test signal | 330 (field 2) | ITU-R BT.628 / BT.473 |
@@ -53,8 +54,10 @@ The spec-required sets, which the GUI seeds when you select this policy:
 
 | Standard | Set |
 |----------|-----|
-| PAL | `uk-national` on 19/332, `vits20` on 20/333 |
+| PAL | `vits17` on 19, `laserdisc-multiburst` on 20, `itu-composite` on 332, `itu-combination` on 333 |
 | NTSC / PAL-M | `virs` on 19/282, `ntc7-composite` on 20, `ntc7-combination` on 283 |
+
+The PAL set is the CCIR Rec. 473-3 Annex I signals of IEC 60856 §9.1.3, Figures 7–10: white bar, 2T, 20T and staircase on line 19 (`vits17`); the bars and the LaserVision multiburst on line 20; the staircase with superimposed subcarrier on line 332 (`itu-composite`); the three-level chrominance bar and chrominance reference on line 333 (`itu-combination`).
 
 ### `custom`
 
@@ -70,10 +73,13 @@ When [`laserdisc.disc_type`](laserdisc.md#disc_type) is set, no VITS may target 
 |-------------|------|-----------|
 | `vits17` | 17 | Rejected |
 | `itu-multiburst` | 18 | Rejected |
+| `laserdisc-multiburst` | 20 | Allowed |
 | `uk-national` | 19 | Allowed |
 | `vits20` | 20 | Allowed |
 | `itu-composite` | 330 | Rejected |
 | `itu-combination` | 331 | Rejected |
+
+The line is each type's recommended line. Under `laserdisc` or `custom` placement a type can sit on another permitted line instead: the PAL laserdisc set carries `vits17`, `itu-composite` and `itu-combination` on 19, 332 and 333.
 
 ### NTSC and PAL-M
 

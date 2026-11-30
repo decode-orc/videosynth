@@ -161,6 +161,8 @@ EFM track layout is derived from each section's [`laserdisc.area`](../reference/
 | `programme_area` | One track per contiguous run of frames sharing that section, numbered 01, 02, … in output order |
 | `lead_out` | Lead-out subcode (TNO = AA) |
 
+The A0 entry of the table of contents identifies the disc as a PAL or 525-line LaserVision disc with digital stereo sound — P FRAME 22 or 12. Set `sound: bilingual` in the `efm_audio` block for a disc with digital bilingual sound, which the table of contents identifies as 23 or 13 (IEC 60856/60857 Amd 2, 13.5.2 / 13.6.2). Only that code changes.
+
 Because it depends only on the disc area, a project can produce a proper EFM disc **without carrying any biphase codes at all** — which keeps the lead-in short. A CAV biphase lead-in would have to run for at least 938 frames; an EFM-only lead-in can be a couple of seconds.
 
 ### Constraints
@@ -173,6 +175,7 @@ Because it depends only on the disc area, a project can produce a proper EFM dis
 | No section declares the selected pair → no `.efm` is written | Warning |
 | A `programme_area` section shorter than 4 s (6 s for the first, whose leading 2 s are the mandatory pause) | Warning |
 | No `lead_in` section → no table of contents is emitted | Warning |
+| PAL: a `programme_status` code not in audio/video mode 2 (audio subcarriers off) | Warning |
 
 ### Timing
 

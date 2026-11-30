@@ -1265,6 +1265,21 @@ TEST(YamlProjectParserTest, ParsesEfmAudioOutputPair) {
   ASSERT_TRUE(result.ok);
   EXPECT_TRUE(result.project.laserdisc.efm_audio.enabled);
   EXPECT_EQ(result.project.laserdisc.efm_audio.pair, 3);
+  EXPECT_EQ(result.project.laserdisc.efm_audio.sound, EfmAudioSound::kStereo);
+}
+
+TEST(YamlProjectParserTest, ParsesEfmAudioBilingualSound) {
+  const std::string yaml = MakeProjectWithLaserdiscBlock(
+      "  efm_audio:\n"
+      "    pair: 0\n"
+      "    sound: bilingual\n");
+
+  YamlProjectParser parser;
+  const ParseResult result = parser.ParseString(yaml);
+
+  ASSERT_TRUE(result.ok);
+  EXPECT_EQ(result.project.laserdisc.efm_audio.sound,
+            EfmAudioSound::kBilingual);
 }
 
 TEST(YamlProjectParserTest, ParsesEfmDataWithDefaults) {
@@ -1511,6 +1526,9 @@ TEST(YamlProjectParserTest, RejectsMalformedLaserdiscBlocks) {
        "laserdisc.pilot_burst must be true or false."},
       {"  efm_audio:\n    pair: first\n",
        "laserdisc.efm_audio.pair must be an integer."},
+      {"  efm_audio:\n    pair: 0\n    sound: surround\n",
+       "laserdisc.efm_audio.sound has unrecognised value 'surround'. Expected "
+       "one of: stereo, bilingual."},
       {"  channel: {}\n",
        "laserdisc.channel must set at least one of: fm_beat, group_delay, "
        "response_db, response_by_picture, field2_offset."},

@@ -626,7 +626,7 @@ A project may additionally emit the LaserDisc digital audio channel of one audio
 
 **Sample timing** — the EFM path synthesises the selected pair independently at exactly 44 100 Hz (PAL 1764/625 × F_H, IEC 60856:1986 Amd 2, 13.2; NTSC 7007/2500 × F_H, IEC 60857:1986 Amd 2, 13.2) from the same `AudioParameters` as the 48 kHz WAV path — there is no resampling. Per video frame that is 1764 samples for PAL (exact) and the SMPTE 272M-1994 Table 1 sequence for NTSC and PAL-M, which share the 30000/1001 frame rate (147147 samples per 100 frames). Samples are converted from 24-bit to the CD's 16-bit domain by rounding to nearest with saturation.
 
-**Track layout** — every contiguous run of output frames sharing one section whose `laserdisc.area` is `programme_area` is one track, numbered 01, 02, … in output order (maximum 79 tracks). `lead_in` sections carry the repetitive mode-4 TOC (one POINT per track plus A0/A1/A2, with the video-system identification 22 = PAL / 12 = NTSC (also used for PAL-M, a 525-line disc) in the A0 P FRAME field), and `lead_out` sections carry lead-out subcode (TNO = AA). Track boundaries are placed on the nearest subcode section, so a boundary sits within 1/150 s of the video frame carrying the section change. The first 2 s of track 1 are the mandatory pause required by IEC 60908-1999, 17.5.1: digital silence in the EFM stream while the WAV track carries the section's tone.
+**Track layout** — every contiguous run of output frames sharing one section whose `laserdisc.area` is `programme_area` is one track, numbered 01, 02, … in output order (maximum 79 tracks). `lead_in` sections carry the repetitive mode-4 TOC (one POINT per track plus A0/A1/A2, with the video-system identification 22 = PAL / 12 = NTSC (also used for PAL-M, a 525-line disc) in the A0 P FRAME field, or 23 / 13 when `efm_audio.sound` is `bilingual`), and `lead_out` sections carry lead-out subcode (TNO = AA). Track boundaries are placed on the nearest subcode section, so a boundary sits within 1/150 s of the video frame carrying the section change. The first 2 s of track 1 are the mandatory pause required by IEC 60908-1999, 17.5.1: digital silence in the EFM stream while the WAV track carries the section's tone.
 
 **Timing alignment** — t = 0 is common to video frame 0, WAV sample 0, EFM source sample 0, and Q absolute time 00:00:00. The only structural delay is the CIRC interleave, exported as `kCircPipelineLatencyFrames = 108` (ECMA-130, C.9): a complementary decoder emits 108 F1 frames (648 stereo samples, ≈14.69 ms) of warm-up silence before source sample 0, after which decoded PCM is sample-exact against the 44.1 kHz source. The stream is **not** pre-compensated for that delay, so the shared datum with the video and WAV timelines holds.
 
@@ -913,7 +913,7 @@ The parser (`src/yaml_project_parser.cpp`), validator (`src/project_validator.cp
 - Implemented `cvbs_presets` keys: `video_standard_preset`, `sample_encoding_preset`, `signal_state_preset`, `ntsc_black_setup_ire` (both System M standards, NTSC and PAL-M) and `secam_field_identification`. `video_standard_preset: SECAM` and `secam_field_identification` (default `true`) are parsed, emitted, validated, and implemented; SECAM requires `signal_state_preset: STANDARD_STABLE_UNLOCKED` (the default when the key is omitted). See [SECAM Chroma Encoding Model](#secam-chroma-encoding-model).
 - Implemented `output` keys: `video_path`, `signal_type` (`"composite"` or `"yc"`; defaults to `"composite"`), `truth` and `audio_container` (`"auto"` default, or `"rf64"`; emitted only when `"rf64"`). The metadata sidecar is not configured in YAML: it is always colocated with the video output and its path is derived from `output.video_path` (`.cvbs`/`.cvbsy` → `.meta`). `output.truth` is parsed, emitted (only when `true`), validated (warning with OSD overlays) and implemented. See [Picture Truth Output](#picture-truth-output).
 - The project-level `line_injections:` block is parsed into a `ProjectLineInjections` value on `Project` holding the optional `placement` policy (`standard` default / `laserdisc` / `custom`, governing how VITS `target_lines` are constrained — see [VITS](#vits-vertical-interval-test-signals)) and the `vits` set (each entry a `vits_type` plus `target_lines`) applied to every frame of every section.
-- The project-level `laserdisc:` block is parsed into `LaserdiscParameters` on `Project`: the project-wide `disc_type` (`CAV`/`CLV`), `pilot_burst` (PAL: a 3.75 MHz (240 × f_H) sinusoidal burst at ±300 mV superimposed on every sync pulse in the Y channel), `vbi_burst` (NTSC: the colour burst kept on the equalizing and broad sync lines of the vertical interval), `efm_audio` (LaserDisc digital audio for one channel pair) and `channel` (the LaserVision pressing and replay channel: `fm_beat`, `group_delay`, `response_db`, `response_by_picture`, `field2_offset`). All of it is parsed, emitted, validated and implemented. See [`laserdisc:`](#laserdisc-block-optional-project-level).
+- The project-level `laserdisc:` block is parsed into `LaserdiscParameters` on `Project`: the project-wide `disc_type` (`CAV`/`CLV`), `pilot_burst` (PAL: a 3.75 MHz (240 × f_H) burst at ±300 mV superimposed on every sync pulse in the Y channel, starting p = 0.5 µs after the falling-edge mid-point and lasting q = 13.5 or, on equalizing pulses, r = 6 periods — IEC 60856 §9.1.2 Figures 6 and 6a), `vbi_burst` (NTSC: the colour burst kept on the equalizing and broad sync lines of the vertical interval), `efm_audio` (LaserDisc digital audio for one channel pair) and `channel` (the LaserVision pressing and replay channel: `fm_beat`, `group_delay`, `response_db`, `response_by_picture`, `field2_offset`). All of it is parsed, emitted, validated and implemented. See [`laserdisc:`](#laserdisc-block-optional-project-level).
 - The project-level `channel:` block (`timing_offset_samples`, `edge_smear`) is parsed, emitted, validated and applied by the Channel Stage. See [`channel:`](#channel-block-optional-project-level).
 - The project-level `chroma_error:` block (`gain`, `phase_deg`, `line_jitter`, `differential`, `crosstalk`, `include_burst`) is parsed, emitted, validated and applied by the Chroma Error Stage. See [`chroma_error:`](#chroma_error-block-optional-project-level).
 - The project-level `line_timing:` block (`line_ns`, `line_correlation`, `field_ns`, `slope_ns`, `seed`, `include_burst`, `shared`) is parsed, emitted, validated and applied by the Line Timing Stage. See [`line_timing:`](#line_timing-block-optional-project-level).
@@ -966,6 +966,7 @@ laserdisc:                     # Optional; LaserDisc only (not SECAM); must set 
   vbi_burst: false             # NTSC only; colour burst also on the equalizing and broad sync lines (IEC 60857 §9.1.2); default: false
   efm_audio:                   # Optional; LaserDisc digital audio (EFM) for one channel pair (PAL/NTSC/PAL-M only)
     pair: 0                    # Channel-pair number 0–7; should be declared by at least one section
+    sound: stereo              # Optional; stereo (default) or bilingual: the TOC's A0 P FRAME identification
   channel:                     # Optional; LaserVision pressing and replay channel
     fm_beat: { carrier_black_hz: 7088000, level_db: -24.0 }  # 625-line PAL only; carrier [6.9e6, 7.3e6]; level [-60, 0] dB
     group_delay: { preset: iec60856_nominal, scale: 1.0 }    # Or points_ns: [[MHz, ns], ...]; scale [-2, 2]
@@ -1093,6 +1094,7 @@ The `laserdisc.efm_audio:` block selects **one** audio channel pair to be additi
 | Key | Type | Required | Range / Values | Description |
 |-----|------|----------|----------------|-------------|
 | `pair` | int | Yes | 0–7 | Channel pair to encode. Presence of the `efm_audio:` block is what enables the output; omit the block to disable it. |
+| `sound` | string | No | `stereo` (default), `bilingual` | Digital sound the lead-in TOC declares in the A0 P FRAME: PAL 22/23 (IEC 60856:1986 Amd 2, 13.5.2), NTSC and PAL-M 12/13 (IEC 60857:1986 Amd 2, 13.6.2). Only the identification code changes. |
 
 Constraints:
 
@@ -1594,7 +1596,7 @@ VITS are a **project-level** signal set. Each VITS entry lives in the top-level 
 **Placement modes.** The optional `line_injections.placement` field selects how the validator constrains each VITS entry's `target_lines`:
 
 - `standard` (default; also assumed when the field is absent) — each VITS type must sit on its broadcast recommended line (`vits17` → 17, `ntc7-composite` → 17, etc.). Any other line is rejected.
-- `laserdisc` — VITS must sit on the laserdisc VBI lines, which are clear of the address-code ranges: **PAL** 19, 20, 332, 333 (IEC 60856 §9.1.3); **NTSC/PAL-M** 19, 20, 282, 283 (IEC 60857 §9.1.3 VIRS on 19/282, §9.1.4 composite/combination ITS on 20/283). The editor's one-click laserdisc preset seeds the spec-required set (PAL: `uk-national` on 19/332, `vits20` on 20/333; NTSC: `virs` on 19/282, `ntc7-composite` on 20, `ntc7-combination` on 283).
+- `laserdisc` — VITS must sit on the laserdisc VBI lines, which are clear of the address-code ranges: **PAL** 19, 20, 332, 333 (IEC 60856 §9.1.3); **NTSC/PAL-M** 19, 20, 282, 283 (IEC 60857 §9.1.3 VIRS on 19/282, §9.1.4 composite/combination ITS on 20/283). The editor's one-click laserdisc preset seeds the spec-required set (PAL: `vits17` on 19, `laserdisc-multiburst` on 20, `itu-composite` on 332, `itu-combination` on 333 — the CCIR Rec. 473-3 Annex I signals of IEC 60856 §9.1.3 Figures 7–10; NTSC: `virs` on 19/282, `ntc7-composite` on 20, `ntc7-combination` on 283).
 - `custom` — VITS may sit on any valid VBI line; the validator still rejects overlapping lines and, on a disc carrying biphase codes, the reserved address-code ranges (see §8.2 reserved-range rule).
 
 For **VITS waveform definitions**, refer to:
@@ -1619,6 +1621,7 @@ Valid `vits_type` values depend on the active video standard. PAL types must onl
 | ----------------- | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `vits17`          | EBU/CCIR primary insertion test signal (VBI line 17, field 1).          | [PAL VITS Definitions](../analogue-video-specifications/docs/video_metadata/VITS/PAL-VITS.md)               |
 | `itu-multiburst`  | ITU multiburst signal for PAL systems B, D, G, H, I (VBI line 18, field 1). | [PAL VITS Definitions](../analogue-video-specifications/docs/video_metadata/VITS/PAL-VITS.md)          |
+| `laserdisc-multiburst` | LaserVision PAL line-20 multiburst: 80 %/20 % bars, packets at 0.5, 1.3, 2.3, 4.2, 4.8 and 5.8 MHz (VBI line 20, field 1). | [IEC 60856](../analogue-video-specifications/docs/laserdisc/IEC-60856-1986-Laservision-PAL/IEC-60856-1986-Laservision-PAL.md) §9.1.3 Figure 8 |
 | `uk-national`     | IBA/EBU UK national insertion test signal for PAL-I (VBI line 19, field 1). | [PAL VITS Definitions](../analogue-video-specifications/docs/video_metadata/VITS/PAL-VITS.md)           |
 | `vits20`          | IBA/EBU UK ITS-2 chrominance amplitude reference signal (VBI line 20, field 1). | [PAL VITS Definitions](../analogue-video-specifications/docs/video_metadata/VITS/PAL-VITS.md)      |
 | `itu-composite`   | ITU PAL composite insertion test signal, BT.628/BT.473 (VBI line 330, field 2). | [PAL VITS Definitions](../analogue-video-specifications/docs/video_metadata/VITS/PAL-VITS.md)      |
@@ -1681,7 +1684,7 @@ The following VBI lines are reserved exclusively for laserdisc address/data sign
 
 Two coding systems are defined:
 
-1. **24-bit biphase coded signal** (PAL and NTSC, §10.1): The primary address/control code system. Each bit cell is 2 µs; the digital level ranges from 30% to 100% white (PAL) or 0 to 100 IRE (NTSC). The 24-bit payload is subdivided into 6 hex nibbles; the first nibble is always the key and begins with a logic-one bit.
+1. **24-bit biphase coded signal** (PAL and NTSC, §10.1): The primary address/control code system. Each bit cell is 2 µs; the digital level ranges from 30% to 100% white (PAL) or 0 to 100 IRE (NTSC). The 24-bit payload is subdivided into 6 hex nibbles; the first nibble is always the key and begins with a logic-one bit. A code that ends at the high level (last bit 1), or starts there (first bit 0), returns to or leaves blanking with the same shaped edge as its data transitions (IEC 60856 Figure 14), kept inside the 24-bit span: the falling edge ends on the code's last sample.
 
 2. **40-bit FM coded signal** (NTSC only, §10.2): An additional signal on lines 10/273 (data) and 11/274 (white flag). It provides picture number information (CAV) or programme time code (CLV) independently of the 24-bit biphase system and is always present alongside it on compliant NTSC discs.
 
@@ -2381,6 +2384,8 @@ The rule set below remains the intended validation contract for VITC and custom 
   - More than **79** `programme_area` sections is an error (IEC 60856 Amd 2, 13.5.3.3 / IEC 60857 Amd 2, 13.6.3.3 — one track per section).
   - A `programme_area` section shorter than **4 s** (**6 s** for the first, whose leading 2 s are the mandatory pause) emits a **warning** (IEC 60908-1999, 17.5.1).
   - A project with no `lead_in` section emits a **warning**: no table of contents is emitted.
+  - `sound` other than `stereo` or `bilingual` is a parse error.
+  - On PAL, with `efm_audio` or `efm_data`, a section `programme_status` code whose audio/video mode (X4) is not 2 emits a **warning**: with EFM the analogue audio subcarriers are not recorded, which the status code states as mode 2 (IEC 60856 Amd 2, §13.4 and Appendix C.1).
 
 ---
 

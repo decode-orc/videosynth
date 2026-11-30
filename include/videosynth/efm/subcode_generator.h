@@ -116,11 +116,20 @@ enum class VideoSystem : std::uint8_t {
   kNtsc,
 };
 
+// Digital sound of the disc, also carried in the A0 entry's P FRAME.
+enum class DigitalSound : std::uint8_t {
+  kStereo,
+  kBilingual,
+};
+
 // IEC 60856:1986 Amd 2, 13.5.2: P frame is 22 = PAL "LV disk" with digital
-// stereo sound. IEC 60857:1986 Amd 2, 13.6.2: P frame is 12 = NTSC "LV disk"
-// with digital stereo sound.
+// stereo sound, 23 = with digital bilingual sound. IEC 60857:1986 Amd 2,
+// 13.6.2: P frame is 12 = NTSC "LV disk" with digital stereo sound, 13 = with
+// digital bilingual sound.
 inline constexpr std::uint8_t kVideoSystemIdentificationPal = 22;
+inline constexpr std::uint8_t kVideoSystemIdentificationPalBilingual = 23;
 inline constexpr std::uint8_t kVideoSystemIdentificationNtsc = 12;
+inline constexpr std::uint8_t kVideoSystemIdentificationNtscBilingual = 13;
 
 // Disc area an entry of the track table describes (IEC 60908-1999, clause 12).
 enum class SubcodeArea : std::uint8_t {
@@ -170,6 +179,7 @@ struct TrackTableEntry {
 struct TrackTable {
   std::vector<TrackTableEntry> entries;
   VideoSystem video_system = VideoSystem::kPal;
+  DigitalSound digital_sound = DigitalSound::kStereo;
   // CONTROL nibble of every Q block (IEC 60908-1999, 17.5). The default is two
   // audio channels without pre-emphasis, copy prohibited.
   std::uint8_t control = kControlAudioNoPreEmphasisCopyProhibited;

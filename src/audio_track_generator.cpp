@@ -152,8 +152,13 @@ bool AudioTrackGenerator::Begin(
     }
     // One track per programme-area section, in output order; the subcode
     // timeline of the whole stream is fixed before any sample is encoded.
-    if (!BuildEfmTrackLayout(standard_, frame_sections_, &efm_layout_,
-                             errors)) {
+    EfmTrackLayoutOptions layout_options;
+    layout_options.digital_sound =
+        project.laserdisc.efm_audio.sound == EfmAudioSound::kBilingual
+            ? efm::DigitalSound::kBilingual
+            : efm::DigitalSound::kStereo;
+    if (!BuildEfmTrackLayout(standard_, frame_sections_, &efm_layout_, errors,
+                             layout_options)) {
       efm_active_ = false;
       return false;
     }

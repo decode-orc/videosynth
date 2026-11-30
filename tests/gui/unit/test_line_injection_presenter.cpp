@@ -90,11 +90,15 @@ TEST(LineInjectionPresenterTest, VitsCatalogueIsStandardFiltered) {
 
 TEST(LineInjectionPresenterTest, LaserdiscVitsSetPlacesPalSignals) {
   const std::vector<VitsInjection> set = LaserdiscVitsSet(Standard::kPal);
-  ASSERT_EQ(set.size(), 2U);
-  EXPECT_EQ(set[0].vits_type, "uk-national");
-  EXPECT_EQ(set[0].target_lines, (std::vector<int>{19, 332}));
-  EXPECT_EQ(set[1].vits_type, "vits20");
-  EXPECT_EQ(set[1].target_lines, (std::vector<int>{20, 333}));
+  ASSERT_EQ(set.size(), 4U);
+  EXPECT_EQ(set[0].vits_type, "vits17");
+  EXPECT_EQ(set[0].target_lines, (std::vector<int>{19}));
+  EXPECT_EQ(set[1].vits_type, "laserdisc-multiburst");
+  EXPECT_EQ(set[1].target_lines, (std::vector<int>{20}));
+  EXPECT_EQ(set[2].vits_type, "itu-composite");
+  EXPECT_EQ(set[2].target_lines, (std::vector<int>{332}));
+  EXPECT_EQ(set[3].vits_type, "itu-combination");
+  EXPECT_EQ(set[3].target_lines, (std::vector<int>{333}));
 }
 
 TEST(LineInjectionPresenterTest, LaserdiscVitsSetPlacesNtscSignals) {

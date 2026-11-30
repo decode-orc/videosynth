@@ -211,6 +211,7 @@ class ProjectSettingsEditor : public QWidget {
   // selection is inert.
   QCheckBox* efm_check_ = nullptr;
   QComboBox* efm_pair_combo_ = nullptr;
+  QComboBox* efm_sound_combo_ = nullptr;
   QLabel* efm_hint_ = nullptr;
   // LaserDisc EFM data (AIV / LV-ROM): the sector image, its placement and
   // the Q-channel CONTROL and ADR of the data track. Exclusive with digital

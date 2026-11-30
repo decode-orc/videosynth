@@ -169,6 +169,24 @@ std::vector<SampleFixed> BiphaseEncoder::Generate24BitCode(
     }
   }
 
+  // --- Pass 3: shape the code's opening and closing edges ---
+  // The line around the code sits at baseline, so a code that starts or ends
+  // at peak needs a step to or from baseline. IEC 60856 Figure 14 / IEC 60857
+  // Figure 11 give every code transition the same rise time, so these steps
+  // use the same edge as the data transitions instead of a one-sample jump.
+  // They carry no data, so each ramp is kept inside the code span: a leading
+  // edge starts at the first sample and a trailing edge ends at the last.
+  const bool first_bit = ((code_value >> 23U) & 1U) != 0U;
+  if (!first_bit) {
+    ApplyStepTransition(samples, ramp_half, /*rising=*/true, baseline_level_mv,
+                        peak_level_mv);
+  }
+  const bool last_bit = (code_value & 1U) != 0U;
+  if (last_bit) {
+    ApplyStepTransition(samples, total - ramp_samples_ + ramp_half,
+                        /*rising=*/false, baseline_level_mv, peak_level_mv);
+  }
+
   // Convert double working buffer to fixed-point output.
   std::vector<SampleFixed> result;
   result.reserve(static_cast<std::size_t>(total));

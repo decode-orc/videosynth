@@ -1320,7 +1320,8 @@ bool ParseLaserdisc(const YAML::Node& root, Project* project,
       errors->push_back("laserdisc.efm_audio must be a map/object.");
       return false;
     }
-    ValidateAllowedKeys(efm_node, {"pair"}, "laserdisc.efm_audio", errors);
+    ValidateAllowedKeys(efm_node, {"pair", "sound"}, "laserdisc.efm_audio",
+                        errors);
     if (!errors->empty()) {
       return false;
     }
@@ -1332,6 +1333,22 @@ bool ParseLaserdisc(const YAML::Node& root, Project* project,
     if (!ParseInteger(efm_node, "pair", "laserdisc.efm_audio",
                       &laserdisc.efm_audio.pair, errors)) {
       return false;
+    }
+    if (efm_node["sound"]) {
+      std::string sound;
+      if (!ParseScalarString(efm_node, "sound", "laserdisc.efm_audio", &sound,
+                             errors)) {
+        return false;
+      }
+      if (sound == "stereo") {
+        laserdisc.efm_audio.sound = EfmAudioSound::kStereo;
+      } else if (sound == "bilingual") {
+        laserdisc.efm_audio.sound = EfmAudioSound::kBilingual;
+      } else {
+        errors->push_back("laserdisc.efm_audio.sound has unrecognised value '" +
+                          sound + "'. Expected one of: stereo, bilingual.");
+        return false;
+      }
     }
     laserdisc.efm_audio.enabled = true;
   }

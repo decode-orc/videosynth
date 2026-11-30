@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <vector>
@@ -461,6 +462,70 @@ TEST(BiphaseEncoderTest, Generate24BitCodeWorksForNtscSampleRate) {
     EXPECT_NEAR(SampleFixedToMillivolts(samples[static_cast<std::size_t>(i)]),
                 kBaseline, 1.0);
   }
+}
+
+// IEC 60856 Figure 14: a code whose last bit is '1' ends at peak and returns
+// to blanking with the same shaped edge as its data transitions, ending on
+// the last sample of the code, not with a one-sample step to the line.
+TEST(BiphaseEncoderTest, Generate24BitCodeShapesTrailingEdgeAfterFinalOne) {
+  constexpr double kPalSampleRate = 17734475.0;
+  constexpr double kBaseline = 0.0;
+  constexpr double kPeak = 700.0;
+  const BiphaseEncoder enc(kPalSampleRate);
+  const auto samples = enc.Generate24BitCode(0x88FFFFu, kBaseline, kPeak);
+  const int n = static_cast<int>(samples.size());
+  const int ramp = enc.ramp_samples();
+
+  // The last sample sits at (or within a few mV of) baseline, so the line's
+  // baseline continues it without a step.
+  EXPECT_NEAR(SampleFixedToMillivolts(samples[static_cast<std::size_t>(n - 1)]),
+              kBaseline, 0.05 * kPeak);
+  // The fall spans the ramp: monotonic, no sample-to-sample jump larger than
+  // a data transition's.
+  double largest_step = 0.0;
+  for (int i = n - ramp; i < n; ++i) {
+    const double previous =
+        SampleFixedToMillivolts(samples[static_cast<std::size_t>(i - 1)]);
+    const double current =
+        SampleFixedToMillivolts(samples[static_cast<std::size_t>(i)]);
+    EXPECT_LE(current, previous + 0.5) << "sample " << i;
+    largest_step = std::max(largest_step, previous - current);
+  }
+  double largest_data_step = 0.0;
+  const int centre = enc.BitCellCentre(23);
+  for (int i = centre - ramp; i < centre + ramp; ++i) {
+    largest_data_step = std::max(
+        largest_data_step,
+        std::abs(
+            SampleFixedToMillivolts(samples[static_cast<std::size_t>(i)]) -
+            SampleFixedToMillivolts(samples[static_cast<std::size_t>(i - 1)])));
+  }
+  EXPECT_LE(largest_step, largest_data_step + 1.0);
+  // Before the ramp the final bit's second half is still at peak.
+  EXPECT_NEAR(
+      SampleFixedToMillivolts(samples[static_cast<std::size_t>(n - ramp - 1)]),
+      kPeak, 1.0);
+}
+
+// A code whose first bit is '0' starts at peak; it rises from the preceding
+// baseline over a shaped edge that starts on the code's first sample.
+TEST(BiphaseEncoderTest, Generate24BitCodeShapesLeadingEdgeBeforeFirstZero) {
+  constexpr double kPalSampleRate = 17734475.0;
+  constexpr double kBaseline = 0.0;
+  constexpr double kPeak = 700.0;
+  const BiphaseEncoder enc(kPalSampleRate);
+  const auto samples = enc.Generate24BitCode(0x7FFFFEu, kBaseline, kPeak);
+  const int ramp = enc.ramp_samples();
+
+  EXPECT_LT(SampleFixedToMillivolts(samples[0]), 0.05 * kPeak);
+  for (int i = 1; i < ramp; ++i) {
+    EXPECT_GE(
+        SampleFixedToMillivolts(samples[static_cast<std::size_t>(i)]),
+        SampleFixedToMillivolts(samples[static_cast<std::size_t>(i - 1)]) - 0.5)
+        << "sample " << i;
+  }
+  EXPECT_NEAR(SampleFixedToMillivolts(samples[static_cast<std::size_t>(ramp)]),
+              kPeak, 1.0);
 }
 
 // ---------------------------------------------------------------------------

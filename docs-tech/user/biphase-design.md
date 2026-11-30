@@ -1125,6 +1125,7 @@ lead_out:     lead_out, users_code, fm_white_flag (NTSC)
 |-----------|-------|------------|
 | `vits17` | 17 | ❌ Reject |
 | `itu-multiburst` | 18 | ❌ Reject |
+| `laserdisc-multiburst` | 20 | ✅ Allow |
 | `uk-national` | 19 | ✅ Allow |
 | `vits20` | 20 | ✅ Allow |
 | `itu-composite` | 330 | ❌ Reject |

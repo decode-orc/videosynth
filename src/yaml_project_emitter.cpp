@@ -229,6 +229,9 @@ void EmitLaserdisc(YAML::Emitter& out, const LaserdiscParameters& laserdisc,
   if (laserdisc.efm_audio.enabled) {
     out << YAML::Key << "efm_audio" << YAML::Value << YAML::BeginMap;
     out << YAML::Key << "pair" << YAML::Value << laserdisc.efm_audio.pair;
+    if (laserdisc.efm_audio.sound == EfmAudioSound::kBilingual) {
+      out << YAML::Key << "sound" << YAML::Value << "bilingual";
+    }
     out << YAML::EndMap;
   }
   if (laserdisc.efm_data.enabled) {

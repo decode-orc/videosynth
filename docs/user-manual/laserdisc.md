@@ -227,6 +227,9 @@ The value encodes:
 
 The GUI has a **Programme Status Code** dialog that composes the word from readable fields and shows the resulting hex, which is considerably easier than assembling it by hand.
 
+!!! note "PAL discs with EFM"
+    On a PAL disc with EFM digital audio or data the analogue audio subcarriers are not recorded, and the status code says so with mode 2, *audio subcarriers off* (IEC 60856 Amd 2 §13.4, Appendix C) — for example `0x8DC027`. videosynth warns when a PAL project with `efm_audio` or `efm_data` carries a status code in any other mode.
+
 ## The NTSC 40-bit FM system
 
 NTSC discs carry two parallel encoding systems, and a compliant disc has both:

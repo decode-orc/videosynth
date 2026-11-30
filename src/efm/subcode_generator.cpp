@@ -42,9 +42,15 @@ constexpr std::uint8_t ToBcd(std::uint8_t value) {
   return static_cast<std::uint8_t>(((value / 10U) << 4U) | (value % 10U));
 }
 
-constexpr std::uint8_t VideoSystemIdentification(VideoSystem system) {
-  return system == VideoSystem::kPal ? kVideoSystemIdentificationPal
-                                     : kVideoSystemIdentificationNtsc;
+constexpr std::uint8_t VideoSystemIdentification(VideoSystem system,
+                                                 DigitalSound sound) {
+  const bool bilingual = sound == DigitalSound::kBilingual;
+  if (system == VideoSystem::kPal) {
+    return bilingual ? kVideoSystemIdentificationPalBilingual
+                     : kVideoSystemIdentificationPal;
+  }
+  return bilingual ? kVideoSystemIdentificationNtscBilingual
+                   : kVideoSystemIdentificationNtsc;
 }
 
 // Writes MIN/SEC/FRAME as BCD starting at `first_byte`.
@@ -229,7 +235,8 @@ bool SubcodeGenerator::Begin(const TrackTable& table) {
     toc_items.push_back(
         TocItem{kTocPointFirstTrack,
                 SubcodeTime{first_tno, 0,
-                            VideoSystemIdentification(table.video_system)}});
+                            VideoSystemIdentification(table.video_system,
+                                                      table.digital_sound)}});
     toc_items.push_back(
         TocItem{kTocPointLastTrack, SubcodeTime{last_tno, 0, 0}});
     const std::size_t lead_out_offset = has_lead_out

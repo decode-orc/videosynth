@@ -78,7 +78,9 @@ class BiphaseEncoder {
   //
   // The returned vector length is BitCellStart(24).
   // Bits are transmitted MSB first; the first bit corresponds to bit 23
-  // of code_value.
+  // of code_value. A code that starts or ends at peak ramps from or to
+  // baseline with the same shaped edge as its data transitions, kept inside
+  // the code span, so the waveform meets the surrounding baseline smoothly.
   //
   // Args:
   //   code_value:         24-bit code (bits 23..0).

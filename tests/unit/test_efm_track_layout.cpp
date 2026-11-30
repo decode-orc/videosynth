@@ -43,6 +43,26 @@ std::vector<const Section*> FrameList(const std::vector<Section>& sections,
   return frames;
 }
 
+TEST(EfmTrackLayoutTest, CarriesTheSelectedDigitalSound) {
+  const std::vector<Section> sections = {
+      MakeSection("LeadIn", SectionType::kLeadIn),
+      MakeSection("Chapter0", SectionType::kProgrammeArea),
+  };
+  const std::vector<const Section*> frames =
+      FrameList(sections, kPalFramesPerSection);
+
+  EfmTrackLayout layout;
+  std::vector<std::string> errors;
+  ASSERT_TRUE(BuildEfmTrackLayout(Standard::kPal, frames, &layout, &errors));
+  EXPECT_EQ(layout.table.digital_sound, efm::DigitalSound::kStereo);
+
+  EfmTrackLayoutOptions options;
+  options.digital_sound = efm::DigitalSound::kBilingual;
+  ASSERT_TRUE(
+      BuildEfmTrackLayout(Standard::kPal, frames, &layout, &errors, options));
+  EXPECT_EQ(layout.table.digital_sound, efm::DigitalSound::kBilingual);
+}
+
 TEST(EfmTrackLayoutTest, MapsPalSectionsToTracksInOutputOrder) {
   const std::vector<Section> sections = {
       MakeSection("LeadIn", SectionType::kLeadIn),

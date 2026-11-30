@@ -681,6 +681,18 @@ QWidget* ProjectSettingsEditor::BuildLaserdiscGroup() {
   efm_row->addWidget(efm_check_);
   efm_row->addWidget(new QLabel(tr("Pair:"), body));
   efm_row->addWidget(efm_pair_combo_);
+  // The digital sound the lead-in TOC identifies (A0 P FRAME, IEC
+  // 60856:1986 Amd 2, 13.5.2 / IEC 60857:1986 Amd 2, 13.6.2).
+  efm_sound_combo_ = new QComboBox(body);
+  efm_sound_combo_->addItem(tr("Stereo"),
+                            static_cast<int>(EfmAudioSound::kStereo));
+  efm_sound_combo_->addItem(tr("Bilingual"),
+                            static_cast<int>(EfmAudioSound::kBilingual));
+  efm_sound_combo_->setToolTip(
+      tr("The digital sound the table of contents declares: stereo or "
+         "bilingual."));
+  efm_row->addWidget(new QLabel(tr("Sound:"), body));
+  efm_row->addWidget(efm_sound_combo_);
   efm_row->addStretch();
   efm_hint_ = new QLabel(body);
   efm_hint_->setWordWrap(true);
@@ -712,6 +724,7 @@ QWidget* ProjectSettingsEditor::BuildLaserdiscGroup() {
   connect(vbi_burst_check_, &QCheckBox::toggled, this, commit);
   connect(efm_check_, &QCheckBox::toggled, this, commit);
   connect(efm_pair_combo_, &QComboBox::activated, this, commit);
+  connect(efm_sound_combo_, &QComboBox::activated, this, commit);
   return laserdisc_group_;
 }
 
@@ -1020,6 +1033,8 @@ void ProjectSettingsEditor::LoadLaserdisc(const Project& project) {
   const int efm_pair_index =
       efm_pair_combo_->findData(laserdisc.efm_audio.pair);
   efm_pair_combo_->setCurrentIndex(efm_pair_index >= 0 ? efm_pair_index : 0);
+  efm_sound_combo_->setCurrentIndex(
+      efm_sound_combo_->findData(static_cast<int>(laserdisc.efm_audio.sound)));
   efm_check_->setChecked(laserdisc.efm_audio.enabled);
 
   const EfmDataOutput& efm_data = laserdisc.efm_data;
@@ -1297,6 +1312,7 @@ void ProjectSettingsEditor::ApplyLaserdiscEnablement(
                                vbi_burst_check_->isChecked());
   efm_check_->setEnabled(state.efm_output_editable || efm_check_->isChecked());
   efm_pair_combo_->setEnabled(state.efm_pair_editable);
+  efm_sound_combo_->setEnabled(state.efm_pair_editable);
   efm_hint_->setText(EfmStatusText(state.efm_status));
   efm_data_group_->setEnabled(state.efm_data_editable ||
                               efm_data_group_->isChecked());
@@ -1718,6 +1734,8 @@ void ProjectSettingsEditor::CommitLaserdisc() {
     laserdisc.vbi_burst = vbi_burst_check_->isChecked();
     laserdisc.efm_audio.enabled = efm_check_->isChecked();
     laserdisc.efm_audio.pair = efm_pair_combo_->currentData().toInt();
+    laserdisc.efm_audio.sound =
+        static_cast<EfmAudioSound>(efm_sound_combo_->currentData().toInt());
 
     // A freshly ticked group keeps the defaults; the widgets still hold the
     // disabled block's values.

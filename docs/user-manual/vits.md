@@ -27,6 +27,7 @@ Valid `vits_type` values depend on the video standard. PAL types are accepted in
 |-------------|--------|------------------|
 | `vits17` | EBU/CCIR primary insertion test signal | 17 |
 | `itu-multiburst` | ITU multiburst for PAL B, D, G, H, I | 18 |
+| `laserdisc-multiburst` | LaserVision PAL line-20 multiburst (IEC 60856 Figure 8) | 20 |
 | `uk-national` | IBA/EBU UK national insertion test signal (PAL-I) | 19 |
 | `vits20` | IBA/EBU UK ITS-2 chrominance amplitude reference | 20 |
 | `itu-composite` | ITU PAL composite ITS (BT.628/BT.473) | 330 |
@@ -73,17 +74,21 @@ On a laserdisc the broadcast VITS lines collide with the reserved address-code r
 
 Selecting this policy in the GUI seeds the spec-required set for the standard:
 
-- **PAL** — `uk-national` on 19/332, `vits20` on 20/333.
+- **PAL** — `vits17` on 19, `laserdisc-multiburst` on 20, `itu-composite` on 332, `itu-combination` on 333: the CCIR Rec. 473-3 Annex I signals of IEC 60856 §9.1.3, Figures 7–10.
 - **NTSC / PAL-M** — `virs` on 19/282, `ntc7-composite` on 20, `ntc7-combination` on 283.
 
 ```yaml
 line_injections:
   placement: laserdisc
   vits:
-    - vits_type: uk-national
-      target_lines: [19, 332]
-    - vits_type: vits20
-      target_lines: [20, 333]
+    - vits_type: vits17
+      target_lines: [19]
+    - vits_type: laserdisc-multiburst
+      target_lines: [20]
+    - vits_type: itu-composite
+      target_lines: [332]
+    - vits_type: itu-combination
+      target_lines: [333]
 
 laserdisc:
   disc_type: CAV
@@ -114,10 +119,13 @@ That rules out most of the broadcast VITS lines on a disc:
 |-------------|------|-----------|
 | `vits17` | 17 | Rejected |
 | `itu-multiburst` | 18 | Rejected |
+| `laserdisc-multiburst` | 20 | Allowed |
 | `uk-national` | 19 | Allowed |
 | `vits20` | 20 | Allowed |
 | `itu-composite` | 330 | Rejected |
 | `itu-combination` | 331 | Rejected |
+
+The line is each type's recommended line. Under `laserdisc` or `custom` placement a type can sit on another permitted line instead: the PAL laserdisc set carries `vits17`, `itu-composite` and `itu-combination` on 19, 332 and 333.
 
 **NTSC / PAL-M**
 

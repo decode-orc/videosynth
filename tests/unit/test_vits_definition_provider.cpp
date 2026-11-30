@@ -65,7 +65,7 @@ TEST(VitsDefinitionProviderTest, ExposesAllSupportedVitsTypes) {
   VitsDefinition definition;
 
   const std::vector<std::string> pal_types = {
-      "vits17", "itu-multiburst", "uk-national",
+      "vits17", "itu-multiburst", "laserdisc-multiburst", "uk-national",
       "vits20", "itu-composite",  "itu-combination",
   };
   for (const std::string& vits_type : pal_types) {
@@ -98,6 +98,7 @@ TEST(VitsDefinitionProviderTest,
   const std::vector<std::pair<Standard, std::string>> supported_types = {
       {Standard::kPal, "vits17"},
       {Standard::kPal, "itu-multiburst"},
+      {Standard::kPal, "laserdisc-multiburst"},
       {Standard::kPal, "uk-national"},
       {Standard::kPal, "vits20"},
       {Standard::kPal, "itu-composite"},
