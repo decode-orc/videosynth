@@ -1002,6 +1002,53 @@ TEST(GenerationStageTimingTest, PalMBurstBlankingMeanderAlternatesPerFrame) {
   }
 }
 
+// Samples below the sync half-amplitude level in one half of a PAL line.
+int PalHalfLineSyncSamples(const std::vector<SampleFixed>& y_mv,
+                           int line_1based, int half_index,
+                           double sync_tip_mv) {
+  constexpr int kPalHalfLineSamples = 1135 / 2;
+  const int start =
+      PalLineSampleOffset(line_1based) + (half_index * kPalHalfLineSamples);
+  const SampleFixed threshold = MillivoltsToSampleFixed(sync_tip_mv / 2.0);
+  int count = 0;
+  for (int i = start; i < start + kPalHalfLineSamples; ++i) {
+    if (y_mv[static_cast<std::size_t>(i)] < threshold) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+TEST(GenerationStageTimingTest, PalLine6CarriesNormalSyncAfterFiveEqualizing) {
+  // ITU-R BT.1700 Annex 1 Part B Figure 3, Table 2 items l/m/n: five
+  // post-equalizing pulses (2.5 H) follow the broad pulses. Field 1's are at
+  // 3.5-5.5, so line 6 starts with a normal line-sync pulse; field 2's are at
+  // 316.0-318.0, so line 318 carries one equalizing pulse and line 319 a
+  // normal line sync.
+  GenerationStage generation;
+  std::vector<std::string> errors;
+  std::vector<SampleFixed> y;
+  std::vector<SampleFixed> c;
+  ASSERT_TRUE(
+      generation.Generate(MakeProject(Standard::kPal), &y, &c, &errors));
+
+  const double tip = GetSignalLevels(Standard::kPal).sync_tip_mv;
+  const int horizontal = PalHalfLineSyncSamples(y, 7, 0, tip);
+  const int equalizing = PalHalfLineSyncSamples(y, 5, 0, tip);
+  ASSERT_GT(equalizing, 0);
+  ASSERT_GT(horizontal, equalizing + 20);
+
+  // Fifth field-1 post-equalizing pulse at 5.5.
+  EXPECT_NEAR(PalHalfLineSyncSamples(y, 5, 1, tip), equalizing, 1);
+  EXPECT_NEAR(PalHalfLineSyncSamples(y, 6, 0, tip), horizontal, 1);
+  EXPECT_EQ(PalHalfLineSyncSamples(y, 6, 1, tip), 0);
+
+  // Fifth field-2 post-equalizing pulse at 318.0.
+  EXPECT_NEAR(PalHalfLineSyncSamples(y, 318, 0, tip), equalizing, 1);
+  EXPECT_EQ(PalHalfLineSyncSamples(y, 318, 1, tip), 0);
+  EXPECT_NEAR(PalHalfLineSyncSamples(y, 319, 0, tip), horizontal, 1);
+}
+
 TEST(GenerationStageTimingTest, ShapesSyncEdgesInsteadOfHardSteps) {
   GenerationStage generation;
   std::vector<std::string> errors;

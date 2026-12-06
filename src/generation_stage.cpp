@@ -574,7 +574,11 @@ LinePulsePlan BuildLinePulseSchedule(const LineTimingPrimitive& line,
       return TwoPulses(SyncPulseKind::kEqualizing,
                        SyncPulseKind::kVerticalSync);
     }
-    if (line_1based == 6 || line_1based == 318) {
+    if (line_1based == 318) {
+      // ITU-R BT.1700 Annex 1 Part B Figure 3: field 2's fifth post-equalizing
+      // pulse is at 318.0 and the line's second half carries no pulse. Field
+      // 1's fifth pulse is at 5.5 (line 5's second half), so line 6 is a
+      // normal line-sync line and falls through to the horizontal schedule.
       return OnePulse(SyncPulseKind::kEqualizing);
     }
     if (line_1based == 4 || line_1based == 5 || line_1based == 311 ||

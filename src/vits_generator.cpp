@@ -90,16 +90,31 @@ double PrimitiveCarrierPhase(const VitsPlannedPrimitive& primitive,
                       sample_index - primitive_start, sample_rate_hz);
 }
 
-double SinSquaredEnvelope(int relative_index, int width_samples) {
-  if (relative_index < 0 || relative_index >= width_samples ||
-      width_samples <= 1) {
+// Sin² envelope of a pulse whose base runs from start_us to end_us, evaluated
+// at a line sample's exact time. The half-amplitude duration is half the base
+// (ITU-R BT.1700 Annex 1 Part B: 2T pulse, T = 100 ns, HAD 200 ns on a 400 ns
+// base), so the envelope is taken on the continuous time axis rather than on
+// the whole-sample span, which would shorten a 400 ns base at 4fsc by up to a
+// sample.
+double SinSquaredEnvelope(int sample_index, double sample_rate_hz,
+                          double start_us, double end_us) {
+  const double base_us = end_us - start_us;
+  if (base_us <= 0.0 || sample_rate_hz <= 0.0) {
     return 0.0;
   }
-
-  const double x = static_cast<double>(relative_index) /
-                   static_cast<double>(std::max(1, width_samples - 1));
+  const double time_us =
+      (static_cast<double>(sample_index) / sample_rate_hz) * 1.0e6;
+  const double x = (time_us - start_us) / base_us;
+  if (x <= 0.0 || x >= 1.0) {
+    return 0.0;
+  }
   const double s = std::sin(kPi * x);
   return s * s;
+}
+
+bool IsSinSquaredPrimitive(VitsPrimitiveType type) {
+  return type == VitsPrimitiveType::kSinSquaredPulse ||
+         type == VitsPrimitiveType::kCompositePulse;
 }
 
 bool ApplyPrimitive(const VitsPlannedPrimitive& primitive,
@@ -127,7 +142,24 @@ bool ApplyPrimitive(const VitsPlannedPrimitive& primitive,
 
   const int ramp_samples = PrimitiveRampSamples(primitive, sample_rate_hz);
 
-  for (int sample_index = start; sample_index < end; ++sample_index) {
+  // A sin² pulse is already zero at both ends of its base, so it is written
+  // over every sample its continuous base touches and is not gated: the gate
+  // ramp would multiply into the sin² shape and narrow the pulse.
+  const bool sin_squared =
+      IsSinSquaredPrimitive(primitive.definition.primitive_type);
+  const double start_samples =
+      primitive.definition.start_us * 1.0e-6 * sample_rate_hz;
+  const double end_samples =
+      primitive.definition.end_us * 1.0e-6 * sample_rate_hz;
+  const int loop_start =
+      sin_squared ? std::max(0, static_cast<int>(std::ceil(start_samples)))
+                  : start;
+  const int loop_end =
+      sin_squared ? std::min(sample_count,
+                             static_cast<int>(std::floor(end_samples)) + 1)
+                  : end;
+
+  for (int sample_index = loop_start; sample_index < loop_end; ++sample_index) {
     const int relative_index = sample_index - start;
     const double baseline_mv = SampleFixedToMillivolts(
         (*samples)[static_cast<std::size_t>(sample_index)]);
@@ -148,15 +180,17 @@ bool ApplyPrimitive(const VitsPlannedPrimitive& primitive,
         break;
       }
       case VitsPrimitiveType::kSinSquaredPulse: {
-        const double envelope =
-            SinSquaredEnvelope(relative_index, width_samples);
+        const double envelope = SinSquaredEnvelope(
+            sample_index, sample_rate_hz, primitive.definition.start_us,
+            primitive.definition.end_us);
         target_mv = primitive.dc_offset_mv +
                     (primitive.level_or_amplitude_mv * envelope);
         break;
       }
       case VitsPrimitiveType::kCompositePulse: {
-        const double envelope =
-            SinSquaredEnvelope(relative_index, width_samples);
+        const double envelope = SinSquaredEnvelope(
+            sample_index, sample_rate_hz, primitive.definition.start_us,
+            primitive.definition.end_us);
         const double phase = PrimitiveCarrierPhase(
             primitive, sample_index, start, sample_rate_hz,
             subcarrier_reference_phase_rad);
@@ -182,7 +216,9 @@ bool ApplyPrimitive(const VitsPlannedPrimitive& primitive,
 
     if (primitive.definition.combine_mode == VitsCombineMode::kReplace) {
       const double gate =
-          ShapedGateEnvelope(relative_index, width_samples, ramp_samples);
+          sin_squared
+              ? 1.0
+              : ShapedGateEnvelope(relative_index, width_samples, ramp_samples);
       const double output_mv = baseline_mv + ((target_mv - baseline_mv) * gate);
       (*samples)[static_cast<std::size_t>(sample_index)] =
           MillivoltsToSampleFixed(output_mv);

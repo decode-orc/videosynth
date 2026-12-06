@@ -143,6 +143,49 @@ TEST(VitsGeneratorPalTest, Vits17Pulse2tPeak) {
             650.0);
 }
 
+// IEC 60856 Figure 7b / ITU-R BT.1700 Annex 1 Part B: the PAL 2T pulse
+// (T = 100 ns) is sin² with a 200 ns half-amplitude duration on a 400 ns base.
+// Every rendered sample must lie on that continuous-time shape; a gate ramp
+// multiplied into it, or a base cut to whole samples, narrows the pulse.
+namespace {
+
+void ExpectPal2tPulseIsExactSinSquared(const std::string& vits_type) {
+  constexpr double kBaseStartUs = 25.8;
+  constexpr double kBaseEndUs = 26.2;
+  constexpr double kPeakMv = 700.0;
+  const TimingConstants pal = GetTimingConstants(Standard::kPal);
+  const VitsRenderedLine rendered = RenderCatalogType(vits_type);
+
+  const double fs = pal.sample_rate_4fsc_hz;
+  const int first = static_cast<int>(std::floor(25.5e-6 * fs));
+  const int last = static_cast<int>(std::ceil(26.5e-6 * fs));
+  int samples_inside = 0;
+  for (int i = first; i <= last; ++i) {
+    const double time_us = (static_cast<double>(i) / fs) * 1.0e6;
+    const double x = (time_us - kBaseStartUs) / (kBaseEndUs - kBaseStartUs);
+    double expected = 0.0;
+    if (x > 0.0 && x < 1.0) {
+      expected = kPeakMv * std::pow(std::sin(kPi * x), 2);
+      ++samples_inside;
+    }
+    EXPECT_NEAR(SampleFixedToMillivolts(
+                    rendered.y_samples_mv[static_cast<std::size_t>(i)]),
+                expected, 1.0e-3)
+        << vits_type << " sample " << i;
+  }
+  EXPECT_GE(samples_inside, 7);
+}
+
+}  // namespace
+
+TEST(VitsGeneratorPalTest, Vits17Pulse2tHasTwoHundredNanosecondHad) {
+  ExpectPal2tPulseIsExactSinSquared("vits17");
+}
+
+TEST(VitsGeneratorPalTest, ItuCompositePulse2tHasTwoHundredNanosecondHad) {
+  ExpectPal2tPulseIsExactSinSquared("itu-composite");
+}
+
 TEST(VitsGeneratorPalTest, Vits17ModulatedPulseYAmplitude) {
   const TimingConstants pal = GetTimingConstants(Standard::kPal);
   const VitsRenderedLine rendered = RenderCatalogType("vits17");
