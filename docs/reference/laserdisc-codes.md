@@ -109,7 +109,7 @@ The picture address on a CAV disc, incrementing by 1 every picture: every frame 
 - **Omit it** to continue from the previous section. The counter runs continuously across every section; a disc-wide sequential numbering needs `start_value` on the *first* programme section only, or nowhere at all (numbering then begins at 1).
 - **Set it** to re-anchor the count for that section — a deliberate discontinuity, for a skip or replay.
 
-The colour sequence follows the disc's video frames, not its picture numbers. A video section's `start_value` also re-anchors the colour sequence to frame `start_value − 1`, but a `"2:3"` section's frames carry on from the frame position, as their picture numbers do not number frames.
+In a video section the colour sequence follows the picture numbers: a frame with picture number *n* is disc frame *n* − 1, whether its section sets a `start_value` or continues the count, so the sequence breaks only where the picture numbers jump. Frames without picture numbers (a lead-in, or a section without `picture_number`) carry on one frame at a time from the frame before, and frames ahead of the first picture number count back from it. A `"2:3"` section's frames carry on from the frame position instead, as their picture numbers do not number frames.
 
 Past the maximum the number holds at it. Validation warns when a section would reach it, counting pictures.
 

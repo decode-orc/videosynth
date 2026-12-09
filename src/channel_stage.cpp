@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <optional>
 
 #include "videosynth/edge_smear_filter.h"
@@ -173,8 +174,10 @@ void ChannelStage::ApplyChannel(
             schedule[global_frame].enrichment != nullptr) {
           disc_frame = schedule[global_frame].enrichment->DiscPosition();
         }
-        frame_filter.emplace(
-            design_filter(static_cast<double>(disc_frame) + 1.0));
+        // A frame counted back before disc frame 0 (a lead-in ahead of
+        // picture 1) wraps; read as signed it lies before the first entry.
+        frame_filter.emplace(design_filter(
+            static_cast<double>(static_cast<std::int64_t>(disc_frame)) + 1.0));
       }
       const ReplayChannelFilter& filter =
           per_picture ? *frame_filter : *fixed_filter;

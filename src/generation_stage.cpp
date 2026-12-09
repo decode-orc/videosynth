@@ -331,6 +331,48 @@ int FindSectionPictureNumberStart(const Section& section) {
   return 0;
 }
 
+// Resolves each output frame's disc frame index from what fixes it:
+// fixed[i] is the index frame i must carry (PN - 1 on a video-cadence CAV
+// frame, the frame counter on a 2:3 pulldown frame), or empty when nothing
+// fixes it. A frame without a fixed index follows the frame before it, and
+// frames before the first fixed one count back from it, so the colour
+// sequence runs on through sections without picture numbers and changes only
+// where the picture numbers themselves jump. With no fixed frame the index is
+// the schedule position plus fallback_offset.
+//
+// Counting back from a low picture number can pass below disc frame 0; the
+// index then wraps modulo 2^64, which keeps its residue modulo every colour
+// sequence period (all powers of two), and consumers that need a signed disc
+// position read it as two's complement.
+std::vector<std::size_t> ResolveDiscFrameIndices(
+    const std::vector<std::optional<std::size_t>>& fixed,
+    std::size_t fallback_offset) {
+  std::vector<std::size_t> indices(fixed.size());
+  std::size_t first_fixed = fixed.size();
+  for (std::size_t frame = 0; frame < fixed.size(); ++frame) {
+    if (const std::optional<std::size_t>& value = fixed[frame];
+        value.has_value()) {
+      indices[frame] = *value;
+      if (first_fixed == fixed.size()) {
+        first_fixed = frame;
+      }
+    } else if (first_fixed < frame) {
+      indices[frame] = indices[frame - 1] + 1;
+    }
+  }
+  if (first_fixed == fixed.size()) {
+    for (std::size_t frame = 0; frame < fixed.size(); ++frame) {
+      indices[frame] = frame + fallback_offset;
+    }
+    return indices;
+  }
+  // Unsigned arithmetic: a value before disc frame 0 wraps (see above).
+  for (std::size_t frame = 0; frame < first_fixed; ++frame) {
+    indices[frame] = indices[first_fixed] - (first_fixed - frame);
+  }
+  return indices;
+}
+
 // The pictures of one output frame of a section: a video cadence shows the
 // frame's source frame in both fields; a 2:3 pulldown section maps each field
 // onto its film frame through the cadence cycle (film_cadence.h).
@@ -1605,13 +1647,10 @@ bool GenerationStage::BuildFrameSchedule(
   biphase_manager_.SetProjectDiscType(
       DiscTypeFromString(project.laserdisc.disc_type));
 
-  // Compute disc_frame_offset = (first_PN - 1) from the first CAV
-  // picture_number code. This offset is added to global_frame_index when
-  // computing the colour-subcarrier phase so that sources not starting at PN 1
-  // still produce disc-accurate colour sequences ((PN-1) % colour_period).
-  // The first section carrying a picture_number code sets it, numbering from
-  // 1 when it has no start_value; a later section's start_value re-anchors
-  // only that section.
+  // initial_frame_offset = (first_PN - 1) from the first CAV picture_number
+  // code, numbering from 1 when it has no start_value. It is the 2:3 pulldown
+  // frame counter's offset, and the disc frame index of every frame when no
+  // video-cadence frame carries a picture number (ResolveDiscFrameIndices).
   std::size_t initial_frame_offset = 0;
   for (const Section& sec : project.sections) {
     bool found = false;
@@ -1646,12 +1685,11 @@ bool GenerationStage::BuildFrameSchedule(
     return false;
   }
 
-  // Compute the per-frame disc picture number so that colour-subcarrier phase
-  // is derived from disc position (PN - 1) rather than file position even
-  // when sections have non-contiguous start_values (backward-skip replay or
-  // post-gap forward-skip sections). A 2:3 pulldown section's picture numbers
-  // count film pictures, not disc frames, so its frames keep the disc frame
-  // counter instead.
+  // The picture number of each frame of a video section whose picture_number
+  // code has a start_value (the EFM data placement and hand-built schedules
+  // read it; the colour sequence follows the picture numbers the enrichment
+  // pass resolves). A 2:3 pulldown section's picture numbers count film
+  // pictures, not disc frames, so its frames leave it at 0.
   const Section* prev_schedule_section = nullptr;
   int section_pn_start = 0;
   for (FrameScheduleItem& item : *out_schedule) {
@@ -1710,28 +1748,53 @@ bool GenerationStage::BuildFrameSchedule(
   // meaningful on CLV discs, where it runs from the start of the output.
   const bool disc_is_clv =
       DiscTypeFromString(project.laserdisc.disc_type) == DiscType::kCLV;
-  const Section* film_position_section = nullptr;
-  std::optional<std::size_t> film_disc_start;
+  // First pass: resolve every frame's VBI payload in schedule order, and note
+  // the disc frame index each frame is fixed to.
+  std::vector<std::shared_ptr<FrameEnrichment>> enrichments;
+  enrichments.reserve(out_schedule->size());
+  std::vector<std::optional<std::size_t>> fixed_disc_frames(
+      out_schedule->size());
   for (std::size_t frame_index = 0; frame_index < out_schedule->size();
        ++frame_index) {
-    FrameScheduleItem& item = (*out_schedule)[frame_index];
+    const FrameScheduleItem& item = (*out_schedule)[frame_index];
     auto enrichment = std::make_shared<FrameEnrichment>();
-
-    // disc_frame_index is the disc video-frame counter: the schedule
-    // position plus the first picture number's offset, re-anchored to
-    // (PN - 1) in a video section whose picture_number has a start_value.
-    // It anchors colour-subcarrier and pilot-burst phase to the disc frame.
-    enrichment->disc_frame_index =
-        (item.disc_picture_number > 0)
-            ? static_cast<std::size_t>(item.disc_picture_number - 1)
-            : (frame_index + initial_frame_offset);
-
     if (!biphase_manager_.ResolveFrame(
             *item.section, standard, synth.sample_rate_hz, active_window_start,
             {item.fields[0].starts_picture, item.fields[1].starts_picture},
             enrichment.get(), errors)) {
       return false;
     }
+    // A video-cadence CAV frame is fixed to (PN - 1) of the picture number it
+    // carries, whether its section sets a start_value or continues the
+    // numbering, so the colour sequence follows the disc. A 2:3 frame keeps
+    // the frame counter, as its picture numbers count film pictures.
+    if (item.section->cadence.pattern == CadencePattern::kPulldown23) {
+      fixed_disc_frames[frame_index] = frame_index + initial_frame_offset;
+    } else if (enrichment->field_picture_numbers[0] > 0) {
+      fixed_disc_frames[frame_index] =
+          static_cast<std::size_t>(enrichment->field_picture_numbers[0] - 1);
+    }
+    enrichments.push_back(std::move(enrichment));
+  }
+  // disc_frame_index anchors colour-subcarrier and pilot-burst phase and the
+  // pressing layers to the disc frame; see ResolveDiscFrameIndices.
+  const std::vector<std::size_t> disc_frame_indices =
+      ResolveDiscFrameIndices(fixed_disc_frames, initial_frame_offset);
+  const std::size_t colour_sequence_period =
+      ColourSequencePeriodFrames(standard);
+
+  const Section* film_position_section = nullptr;
+  std::optional<std::size_t> film_disc_start;
+  for (std::size_t frame_index = 0; frame_index < out_schedule->size();
+       ++frame_index) {
+    FrameScheduleItem& item = (*out_schedule)[frame_index];
+    std::shared_ptr<FrameEnrichment> enrichment =
+        std::move(enrichments[frame_index]);
+    enrichment->disc_frame_index = disc_frame_indices[frame_index];
+    // The {phase_id} OSD token names the frame's place in the colour
+    // sequence the picture is generated with.
+    enrichment->context.colour_frame_index =
+        static_cast<int>(enrichment->disc_frame_index % colour_sequence_period);
 
     // A 2:3 section with picture numbers takes its disc position from its
     // first picture number, since its frames outnumber its pictures and

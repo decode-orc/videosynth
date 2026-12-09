@@ -397,6 +397,56 @@ TEST(PulldownGenerationTest, FirstPictureNumberSectionSetsTheColourOffset) {
   }
 }
 
+// Issue #40: a video section that continues another's picture numbers keeps
+// following them, frames ahead of the first picture number count back from
+// it, and frames without picture numbers run on, so the colour sequence
+// breaks only where the picture numbers jump.
+TEST(PulldownGenerationTest, ColourSequenceFollowsContinuedPictureNumbers) {
+  Project project;
+  project.cvbs_presets.video_standard_preset = Standard::kNtsc;
+  project.cvbs_presets.sample_encoding_preset = "CVBS_U10_4FSC";
+  project.cvbs_presets.signal_state_preset = "STANDARD_STABLE_LOCKED";
+  project.laserdisc.disc_type = "CAV";
+  Section continued =
+      WithPictureNumber(MakeClip("Continued", "video.mkv", 0, 2), 1);
+  continued.line_injections[0].codes[0].start_value_specified = false;
+  OsdOverlay overlay;
+  overlay.text = "{phase_id}";
+  continued.osd.overlays.push_back(overlay);
+  project.sections = {
+      MakeClip("LeadIn", "video.mkv", 0, 2),
+      WithPictureNumber(MakeClip("Anchored", "video.mkv", 0, 2), 1), continued,
+      WithPictureNumber(MakeClip("Skipped", "video.mkv", 0, 2), 11),
+      MakeClip("Unnumbered", "video.mkv", 0, 2)};
+
+  std::vector<IGenerationStage::FrameScheduleItem> schedule;
+  std::vector<std::string> errors;
+  ASSERT_TRUE(MakeStage()->BuildFrameSchedule(project, &schedule, &errors))
+      << (errors.empty() ? "" : errors.front());
+  ASSERT_EQ(schedule.size(), 15U);
+
+  // Signed disc frames: the lead-in counts back from picture 1.
+  const std::vector<std::int64_t> expected = {-3, -2, -1, 0,  1,  2,  3, 4,
+                                              5,  10, 11, 12, 13, 14, 15};
+  for (std::size_t frame = 0; frame < schedule.size(); ++frame) {
+    const FrameEnrichment& enrichment = *schedule[frame].enrichment;
+    EXPECT_EQ(static_cast<std::int64_t>(enrichment.disc_frame_index),
+              expected[frame])
+        << "frame " << frame;
+    if (enrichment.field_picture_numbers[0] > 0) {
+      EXPECT_EQ(static_cast<std::int64_t>(enrichment.disc_frame_index),
+                enrichment.field_picture_numbers[0] - 1)
+          << "frame " << frame;
+    }
+    EXPECT_EQ(enrichment.context.colour_frame_index,
+              static_cast<int>(enrichment.disc_frame_index % 2U))
+        << "frame " << frame;
+  }
+  // Pictures 4-6: the OSD colour frame follows the picture number.
+  EXPECT_EQ(schedule[6].enrichment->field_osd_texts[0].at(0), "1");
+  EXPECT_EQ(schedule[7].enrichment->field_osd_texts[0].at(0), "0");
+}
+
 // A film reel's disc position starts where its first picture lies on a
 // continuous film disc; a video section without picture numbers keeps the
 // frame counter.

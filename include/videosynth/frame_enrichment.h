@@ -86,10 +86,13 @@ struct VbiLineInjection {
 // synthesis is a pure function of (Project, enriched FrameScheduleItem):
 // frames may be synthesised out of order and on concurrent worker threads.
 struct FrameEnrichment {
-  // Disc frame index, i.e. (picture number - 1) when a video-cadence frame is
-  // anchored to a CAV picture_number start_value, otherwise the schedule
-  // position plus the project's first-picture-number offset. Drives
-  // colour-subcarrier phase, PAL burst blanking parity, and pilot-burst phase.
+  // Disc frame index: (picture number - 1) on a video-cadence frame carrying a
+  // CAV picture number, the schedule position plus the project's
+  // first-picture-number offset on a 2:3 pulldown frame, and otherwise one
+  // more than the frame before (frames ahead of the first such frame count
+  // back from it, wrapping below 0). With no frame of either kind it is the
+  // schedule position plus that offset. Drives colour-subcarrier phase, PAL
+  // burst blanking parity, and pilot-burst phase.
   std::size_t disc_frame_index = 0;
   // Disc position of a 2:3 pulldown frame whose section carries CAV picture
   // numbers: the frame its section starts on in a continuous 2:3 cadence from

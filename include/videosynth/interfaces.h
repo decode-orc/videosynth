@@ -247,8 +247,8 @@ class IGenerationStage {
     // CAV picture number for this frame (> 0 when the section's
     // picture_number code has a start_value); 0 otherwise, and always 0 in a
     // 2:3 pulldown section, whose picture numbers count film pictures rather
-    // than disc frames. Used to derive disc-accurate colour-subcarrier phase
-    // independent of file position.
+    // than disc frames. Read by the EFM data placement, and for the colour
+    // sequence of hand-built schedules without an enrichment payload.
     int disc_picture_number = 0;
     // Fully-resolved per-frame VBI payload, colour context, and OSD token
     // strings, populated by the sequential enrichment pass inside
