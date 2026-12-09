@@ -46,6 +46,8 @@ No other key is accepted.
 
 Each written pixel takes the luma level, and its chroma is set to neutral (zero; on SECAM, the undeviated subcarrier), so overlays are monochrome and the picture's colour does not show through them. `transparent` background pixels are not written, so the picture there keeps its luma and chroma. `white` on `black` is the most legible combination over arbitrary picture content.
 
+Text edges are band-limited to the video band (6 MHz on 625-line standards, 4.2 MHz on 525-line), so a written edge rings slightly around the luma level rather than switching hard. OSD is drawn into the signal only: it is not part of the [picture truth](output.md#truth), and a project with `output.truth: true` and overlays gets a warning.
+
 ## Tokens
 
 | Token | Resolves to | When unavailable |
@@ -59,7 +61,7 @@ Each written pixel takes the luma level, and its chroma is set to neutral (zero;
 | `{film_frame}` | 0-based source frame shown in the field being drawn | — |
 | `{cadence}` | 2:3 pulldown letter and field within it for the field being drawn, e.g. `B2` | `-` (video cadence) |
 
-Unavailable values render at the **same width** as a real value, so overlay layout never shifts between frames.
+`{picture_number}` and `{timecode}` render unavailable values at the **same width** as a real value, so their layout never shifts between frames. Other tokens can change width: `{biphase_hex}` can hold several words, `{cadence}` is a single `-` under a video cadence, `{frame_number}` grows past five digits after frame 99999, and `{film_frame}` is not padded.
 
 An unknown token name is a validation error rather than being rendered literally:
 

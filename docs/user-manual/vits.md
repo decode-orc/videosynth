@@ -98,7 +98,7 @@ The placement policy stays in `line_injections`; the disc format is in the proje
 
 ### `custom`
 
-VITS may sit on any valid VBI line. The validator still rejects overlapping lines, and when [`laserdisc.disc_type`](../reference/laserdisc.md#disc_type) is set it still rejects the reserved address-code ranges.
+VITS may sit on any frame line in range for the standard (1–625 or 1–525; the validator does not restrict them to the VBI). The validator still rejects overlapping lines, and when [`laserdisc.disc_type`](../reference/laserdisc.md#disc_type) is set it still rejects the reserved address-code ranges.
 
 Use this when you are deliberately producing non-conforming material — testing how a decoder copes with a signal on the wrong line, for instance.
 
@@ -142,6 +142,6 @@ The line is each type's recommended line. Under `laserdisc` or `custom` placemen
 
 ## VITS and noise measurement
 
-If a section uses `noise_spread_db` — the two-component noise model, where white is noisier than black — the White SNR figure can only be verified from the picture if there is a VITS carrying a white reference on the measurement line: PAL frame line 19, NTSC frame line 20.
+If a section uses `noise_spread_db` — the two-component noise model, where white is noisier than black — the White SNR figure can only be verified from the picture if there is a VITS carrying a white reference on the measurement line: frame line 19 on PAL and SECAM, frame line 20 on NTSC and PAL-M. The warning checks only that some VITS targets that line, whatever its type.
 
 videosynth warns when spread noise is configured without such a VITS. The signal is generated correctly either way; the warning is about whether an analysis tool will be able to measure what you asked for. See [Impairments](impairments.md).

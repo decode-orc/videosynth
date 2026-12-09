@@ -65,7 +65,7 @@ Quantisation follows the digital interface standards for each system:
 | PAL / SECAM | 1.1905 | 256 | 4–1019 |
 | NTSC / PAL-M | 1.2755 | 240 | 16–1019 |
 
-Sub-black and over-white excursions inside the legal range are preserved rather than clipped to nominal black and white — a test signal that deliberately runs outside 0–100 IRE stays intact.
+The written samples are clamped to codes 4–1019 on every standard; 16 is the nominal sync-tip floor on NTSC and PAL-M, and codes 4–15 are written (and flagged in `has_nonstandard_values`) when the signal reaches below it. Sub-black and over-white excursions inside that range are preserved rather than clipped to nominal black and white — a test signal that deliberately runs outside 0–100 IRE stays intact.
 
 ## Signal state
 
@@ -124,7 +124,7 @@ cvbs_presets:
 
 NTSC (and PAL-M) place black at 7.5 IRE above blanking by default — the "setup" pedestal. Setting `0.0` puts black at blanking instead, which is how Japanese NTSC and much digital-origin material behave.
 
-Only `7.5` and `0.0` are accepted, and only on NTSC or PAL-M projects. Specifying it on a PAL project is a validation error.
+Only `7.5` and `0.0` are accepted, and only on NTSC or PAL-M projects. Specifying it on a PAL or SECAM project is a validation error.
 
 ## LaserDisc signal options
 
@@ -139,7 +139,7 @@ laserdisc:
 
 Superimposes a 3.75 MHz (240 × f_H) burst at ±300 mV on **every** sync pulse in the luma channel, per IEC 60856 §9.1.2. Laserdisc players use it as a time-base reference. Each burst starts 0.5 µs after the sync falling-edge mid-point and runs 13.5 periods on line and field-sync pulses or 6 periods on equalizing pulses (IEC 60856 Figures 6 and 6a).
 
-PAL only — enabling it on an NTSC project is a validation error. Pair it with a signed or raw sample encoding so the −600 mV trough survives quantisation.
+PAL only — enabling it on any other standard is a validation error. Pair it with a signed or raw sample encoding so the −600 mV trough survives quantisation.
 
 ### NTSC VBI burst
 

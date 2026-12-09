@@ -75,7 +75,9 @@ A `ramp:` block replaces the fixed `frequency` with a sweep:
 | `start` | 0–22 000 Hz | Sweep start |
 | `end` | 0–22 000 Hz | Sweep end |
 | `mode` | `up`, `down`, `bounce` | `up` = start→end, `down` = end→start, `bounce` = start→end→start |
-| `period` | seconds | `0` (default) sweeps once over the whole section; `> 0` makes one sweep last this long and repeat |
+| `period` | seconds | `0` (default) sweeps once over the whole section; `> 0` makes one sweep last this long and repeat. A period longer than the section is an error |
+
+`start` and `end` are both required in a `ramp`.
 
 Instantaneous frequency drives a phase accumulator, so swept tones stay phase-continuous within a section run.
 
@@ -116,7 +118,7 @@ The sound follows the picture: each output frame carries the soundtrack from the
 
 Film shown with [2:3 pulldown](../reference/sections.md#cadence) keeps its sound in real time: four film frames last exactly as long as five output frames, so the soundtrack plays on unbroken from the range's first film frame rather than following the repeated fields.
 
-`stream` counts the video's audio streams from 0; the section editor lists them once the source has been probed. Mono soundtracks play on both channels, and soundtracks with more than two channels (5.1, for example) are downmixed to stereo. Both, and any resampling, are noted in the log.
+`stream` counts the video's audio streams from 0; the section editor lists them once the source has been probed. Mono soundtracks play on both channels, and soundtracks with more than two channels (5.1, for example) are downmixed to stereo. Downmixing and resampling are noted in the log.
 
 ## Output files
 

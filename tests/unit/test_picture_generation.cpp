@@ -2,8 +2,9 @@
  * File:        test_picture_generation.cpp
  * Module:      generation_stage_tests
  * Purpose:     Validates the active-picture options of the generation stage —
- *              picture truth, chroma_line_sign and the band-limited horizontal
- *              mapping — using a fake probe and a fake pattern decoder.
+ *              picture truth, chroma_line_sign, the band-limited horizontal
+ *              mapping and OSD levels — using a fake probe and a fake pattern
+ *              decoder.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 Simon Inns
@@ -610,6 +611,44 @@ TEST(PictureResponseGenerationTest, VerticalResponseActsOnFrameRowsInTruth) {
                   0.01);
     }
   }
+}
+
+// Counts the frame's samples within tolerance_mv of level_mv.
+int CountSamplesAt(const std::vector<SampleFixed>& y_mv, double level_mv,
+                   double tolerance_mv) {
+  return static_cast<int>(
+      std::count_if(y_mv.begin(), y_mv.end(), [&](SampleFixed sample) {
+        return std::abs(SampleFixedToMillivolts(sample) - level_mv) <=
+               tolerance_mv;
+      }));
+}
+
+TEST(OsdGenerationTest, OsdGreysFollowTheNtscBlackSetupOverride) {
+  Project project = MakeProject(Standard::kNtsc, "flat_v.mkv");
+  project.cvbs_presets.ntsc_black_setup_ire = 0.0;
+  project.cvbs_presets.ntsc_black_setup_ire_specified = true;
+  OsdOverlay overlay;
+  overlay.text = "    ";
+  overlay.x = 64;
+  overlay.y = 40;
+  overlay.scale = 4;
+  overlay.bg_level = OsdBgLevel::kDarkGrey;
+  project.sections[0].osd.overlays.push_back(overlay);
+
+  const GeneratedFrames frames = Generate(project, 1, false);
+  const SignalLevels levels = GetSignalLevels(project.cvbs_presets);
+  ASSERT_NEAR(levels.black_mv, levels.blanking_mv, 1e-9);
+  const double expected_mv =
+      levels.black_mv + (0.25 * (levels.white_mv - levels.black_mv));
+  const SignalLevels pedestal = GetSignalLevels(Standard::kNtsc);
+  const double pedestal_mv =
+      pedestal.black_mv + (0.25 * (pedestal.white_mv - pedestal.black_mv));
+
+  // The background block is 128 samples by 32 field lines in each field, so
+  // its interior is flat at the dark grey the project's black implies, not
+  // the 7.5 IRE pedestal's.
+  EXPECT_GT(CountSamplesAt(frames.y_mv, expected_mv, 0.5), 1000);
+  EXPECT_LT(CountSamplesAt(frames.y_mv, pedestal_mv, 0.5), 100);
 }
 
 }  // namespace

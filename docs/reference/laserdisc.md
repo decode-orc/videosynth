@@ -175,7 +175,7 @@ The LaserVision pressing and replay channel: the FM-beat herringbone recorded on
 
 ## Rules
 
-- An empty block, an unknown key, a non-string `disc_type`, a non-boolean `pilot_burst` or `vbi_burst`, a non-integer `efm_audio.pair`, an `efm_audio.sound` other than `stereo` or `bilingual`, an `efm_data` block without `image`, an unknown `efm_data` key, a non-integer `efm_data` number or a `q_control` other than `data`, `data_copy_permitted` or `audio` is a parse error.
+- An empty block, an unknown key, a non-scalar `disc_type`, a non-boolean `pilot_burst` or `vbi_burst`, an `efm_audio` block without `pair` or with an unknown key, a non-integer `efm_audio.pair`, an `efm_audio.sound` other than `stereo` or `bilingual`, an `efm_data` block without `image`, an unknown `efm_data` key, a non-integer `efm_data` number or a `q_control` other than `data`, `data_copy_permitted` or `audio` is a parse error.
 - `disc_type` other than `CAV` or `CLV` is a validation error, as is a section with biphase codes in a project without `disc_type`.
 - A section with a `laserdisc` block in a project without one is a validation error.
 - The whole block on a SECAM project is a validation error.

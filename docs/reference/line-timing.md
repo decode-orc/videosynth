@@ -44,7 +44,7 @@ At 4fsc a 625-line sample is 56.4 ns and a 525-line sample 69.8 ns, so a few ns 
 | `slope_ns` | float | One of the three figures | 0.0 to 50.0 | 0.0 | As above |
 | `seed` | integer | Yes | any | — | Fixed seed of the pressing layer, so every capture shares it |
 
-`line_timing:` must set at least one of `line_ns`, `field_ns`, `slope_ns` or `shared`, and `shared:` one of its `line_ns`, `field_ns` or `slope_ns`. `seed` at the top of the block seeds the capture layer, so it needs one of the capture figures.
+`line_timing:` must set at least one of `line_ns`, `field_ns`, `slope_ns` or `shared`, and `shared:` one of its `line_ns`, `field_ns` or `slope_ns`. `seed` at the top of the block seeds the capture layer, so it needs one of the capture figures. `line_correlation` only shapes `line_ns`, so a layer that sets it without `line_ns`, `field_ns` or `slope_ns` is a parse error.
 
 ## Behaviour
 

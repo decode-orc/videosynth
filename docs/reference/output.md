@@ -14,7 +14,7 @@ output:
 | Key | Type | Required | Values | Default |
 |-----|------|----------|--------|---------|
 | `video_path` | string | Yes | A path, optionally with an [asset root token](asset-roots.md) | — |
-| `signal_type` | string | No | `composite`, `yc` | `composite` |
+| `signal_type` | string | No | `composite`, `yc` (anything else is a validation error) | `composite` |
 | `truth` | bool | No | `true`, `false` | `false` |
 | `audio_container` | string | No | `auto`, `rf64` | `auto` |
 
@@ -35,7 +35,7 @@ The derived paths:
 
 | Artefact | Derivation |
 |----------|------------|
-| `.meta` | `video_path` with `.cvbs`/`.cvbsy` replaced by `.meta` (any other extension is replaced too; with none, `.meta` is appended) |
+| `.meta` | `video_path` with `.cvbs`/`.cvbsy` replaced by `.meta` (any other extension is replaced too; with none, `.meta` is appended). A `video_path` that itself ends in `.meta` is a validation error |
 | `.dropouts.meta` | The metadata path with `.meta` replaced by `.dropouts.meta` |
 | `_audio_<pair>.wav` | `video_path` with `.cvbs`/`.cvbsy` stripped, plus `_audio_<pair>.wav` |
 | `.efm`, `.efm.meta` | `video_path` with `.cvbs`/`.cvbsy` stripped, plus the suffix |
@@ -77,7 +77,7 @@ Raw little-endian `float32`, frame after frame in output order. Each frame is th
 | PAL | 922 | 576 | 177 | 23 / 336 | Field 1 |
 | SECAM | 922 | 576 | 177 | 23 / 336 | Field 1 |
 | NTSC | 745 | 480 | 150 | 22 / 284 | Field 2 |
-| PAL-M | 745 | 480 | 150 | 22 / 284 | Field 2 |
+| PAL-M | 744 | 480 | 150 | 22 / 284 | Field 2 |
 
 - A row covers the 4fsc active window of one active line. Sample *j* of a row is the picture at `first_sample` + *j* + 0.5 sample periods after 0H (+ 0.633 on NTSC), so a row starts `first_sample` samples into the line counted from the line's first sample. The truth is 0H-relative: on PAL the stored line carries the same sample *j* at `first_sample` + *j* + *d*ₖ samples from its first sample, where *d*ₖ is the line's lattice delay (SECAM is stored on the same PAL lattice; see [Output files](../user-manual/outputs.md#sample-files)), so compare a decoder's 0H-aligned output with the truth directly, not the raw stored samples. Rows are in progressive order, as the source picture's rows are drawn: the field whose picture opens higher on the screen supplies the even rows.
 - **Y** is in mV above blanking (NTSC and PAL-M include the setup, so black is at `black_mv`).
@@ -98,7 +98,7 @@ SECAM transmits its colour difference as frequency-modulated subcarriers, one co
 
 ### `.truth.meta`
 
-A SQLite database, like the other sidecars, with `PRAGMA user_version = 2`, one row in a `truth_file` table and, for SECAM, one row per frame in a `secam_frame` table. Columns that do not apply to the project's standard are `NULL`.
+A SQLite database, like the other sidecars, with `PRAGMA user_version = 2`, one row in a `truth_file` table and a `secam_frame` table that has one row per frame on SECAM and is empty on other standards. Columns that do not apply to the project's standard are `NULL`.
 
 `truth_file`:
 
@@ -109,7 +109,7 @@ A SQLite database, like the other sidecars, with `PRAGMA user_version = 2`, one 
 | `sample_rate_hz` | REAL | The 4fsc sampling rate |
 | `frame_count` | INTEGER | Frames in the truth file |
 | `samples_per_line`, `rows` | INTEGER | Plane dimensions |
-| `first_sample` | INTEGER | Offset of a row's first sample from 0H |
+| `first_sample` | INTEGER | Offset of a row's first sample from the line's first stored sample (see above) |
 | `first_line_field1`, `first_line_field2` | INTEGER | Frame line carrying each field's first row |
 | `upper_field` | INTEGER | Field (1 or 2) supplying the even rows |
 | `half_picture_line`, `half_picture_end_sample` | INTEGER | The PAL half-picture line (623) and the sample offset where its picture ends; `0` when every line is full |
@@ -125,7 +125,7 @@ A SQLite database, like the other sidecars, with `PRAGMA user_version = 2`, one 
 | `dr_deviation_hz`, `db_deviation_hz` | REAL | SECAM: `280000` and `230000`, the deviation in Hz of 1.0 on each plane |
 | `dr_per_r_minus_y`, `db_per_b_minus_y` | REAL | SECAM: `-1.902` and `1.505`, for converting back to R′ − Y′ and B′ − Y′ |
 
-`secam_frame` (SECAM only):
+`secam_frame` (rows on SECAM only):
 
 | Column | Type | Contents |
 |--------|------|----------|
@@ -133,7 +133,7 @@ A SQLite database, like the other sidecars, with `PRAGMA user_version = 2`, one 
 | `truth_file_id` | INTEGER | Always `1` |
 | `dr_line_parity` | INTEGER | `1` when the frame's odd-numbered lines transmit D′R, `0` when its even-numbered lines do |
 
-Validation: on a project with OSD overlays `truth: true` is a warning, as the truth does not carry the text. A value other than `true` or `false` is a parse error. The emitter writes the key only when it is `true`.
+Validation: on a project with OSD overlays `truth: true` is a warning, as the truth does not carry the text. A non-boolean value is a parse error (YAML spellings such as `yes`/`no` and `on`/`off` are accepted as booleans). The emitter writes the key only when it is `true`.
 
 ## `audio_container`
 

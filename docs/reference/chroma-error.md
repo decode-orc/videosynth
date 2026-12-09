@@ -45,7 +45,7 @@ Chroma gain and phase that depend on the luma level the chroma sits on: the clas
 | `phase_deg` | list of [IRE, degrees] pairs | One of the two | IRE −50 to 150, strictly ascending; phase −30 to 30 | Phase advance against luma level |
 
 - The luma level is the Y signal under each chroma sample, in IRE: 100 × (Y − blanking) / (white − blanking). On NTSC with 7.5 IRE setup, black is at 7.5.
-- Breakpoints are joined by straight lines and the end values are held beyond them. An absent curve is the identity (gain 1, phase 0).
+- Breakpoints are joined by straight lines and the end values are held beyond them. An absent curve is the identity (gain 1, phase 0); an empty list (`[]`) is a parse error.
 - The gain multiplies `gain` (and the line's jitter) and the phase adds to `phase_deg`, sample by sample.
 - Curves that are gain 1 and phase 0 everywhere are the identity, and the output is bit-identical to leaving `differential` out.
 

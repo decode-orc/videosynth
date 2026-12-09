@@ -295,6 +295,20 @@ TEST(PictureResponseParserTest, AbsentBlockLeavesTheResponseDisabled) {
   EXPECT_FALSE(result.project.sections[0].picture_response.enabled);
 }
 
+TEST(PictureResponseParserTest, MapWithNoCurvesIsLeftToTheValidator) {
+  // The GUI saves a custom response with both tables empty as `{}`; it must
+  // reload, with the validator reporting the missing curves.
+  const ParseResult result =
+      YamlProjectParser().ParseString(SectionYaml(" {}\n"));
+  ASSERT_TRUE(result.ok) << result.errors[0];
+  const PictureResponseParameters& response =
+      result.project.sections[0].picture_response;
+  EXPECT_TRUE(response.enabled);
+  EXPECT_EQ(response.preset, PictureResponsePreset::kCustom);
+  EXPECT_TRUE(response.horizontal_db.empty());
+  EXPECT_TRUE(response.vertical_db.empty());
+}
+
 TEST(PictureResponseParserTest, RejectsBadPresetsKeysAndCurves) {
   const struct {
     const char* yaml;
@@ -303,7 +317,8 @@ TEST(PictureResponseParserTest, RejectsBadPresetsKeysAndCurves) {
       {" sharp\n", "preset name 'domesday'"},
       {" [1, 2]\n", "must be a preset name or a map"},
       {"\n      gain: 3\n", "gain"},
-      {" {}\n", "at least one of: horizontal_db, vertical_db"},
+      {"\n      horizontal_db: []\n", "must have at least one point"},
+      {"\n      vertical_db: []\n", "must have at least one point"},
       {"\n      horizontal_db: 3\n", "horizontal_db must be a sequence"},
       {"\n      vertical_db: [[0.1]]\n",
        "entries must be [cycles_per_row, relative_db] pairs"},

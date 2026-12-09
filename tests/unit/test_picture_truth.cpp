@@ -71,7 +71,7 @@ TEST(PictureTruthLayoutTest, NtscEvenRowsComeFromField2) {
   EXPECT_EQ(layout.half_picture_line, 0);
   const PictureTruthLayout pal_m =
       BuildPictureTruthLayout(PresetsFor(Standard::kPalM));
-  EXPECT_EQ(pal_m.samples_per_line, 745);
+  EXPECT_EQ(pal_m.samples_per_line, 744);
   EXPECT_EQ(pal_m.first_sample, 150);
   EXPECT_EQ(pal_m.rows, 480);
   EXPECT_EQ(layout.RowForLine(284), 0);

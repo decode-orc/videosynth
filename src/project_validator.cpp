@@ -67,30 +67,19 @@ constexpr double kEfmFirstTrackPauseSeconds = 2.0;
 // ECMA-130 14.2: the highest Sector Address, 99:59:74 at 75 sectors a second.
 constexpr int kMaxEfmSectorAddress = (100 * 60 * 75) - 1;
 constexpr uint32_t kMaxUsersCodeX1Nibble = 7;
+// Key nibble (bits 23-20) of the 24-bit users and programme status codes.
+constexpr uint32_t kBiphaseKeyNibble = 0x8;
+
+// One hex digit, uppercase, for validation messages.
+std::string HexNibble(uint32_t nibble) {
+  return std::string(1, "0123456789ABCDEF"[nibble & 0x0Fu]);
+}
 
 std::string Lowercase(std::string value) {
   std::transform(
       value.begin(), value.end(), value.begin(),
       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
   return value;
-}
-
-// Parses a decimal or "0x"-prefixed hex string into a uint32_t.
-bool ParseHexValue(const std::string& hex_str, uint32_t* out_value) {
-  if (hex_str.empty() || out_value == nullptr) {
-    return false;
-  }
-  try {
-    std::size_t pos = 0;
-    const auto val = std::stoul(hex_str, &pos, 0);
-    if (pos != hex_str.size()) {
-      return false;
-    }
-    *out_value = static_cast<uint32_t>(val);
-    return true;
-  } catch (...) {
-    return false;
-  }
 }
 
 bool EndsWith(const std::string& value, const std::string& suffix) {
@@ -740,21 +729,27 @@ bool ValidateLaserdiscSectionTypeAndCodes(
       }
 
       // 5.5: users_code format (IEC 60856/60857 §10.1.9): 8 X1 D X3 X4 X5.
-      //   X1 (bits 19-16) must be 0-7; D (bits 15-12) must be 0xD.
+      //   Six hex digits (as the biphase generator reads them); key nibble
+      //   (bits 23-20) 0x8; X1 (bits 19-16) 0-7; D (bits 15-12) 0xD.
       if (code.code_type == "users_code" && code.users_code_specified) {
-        uint32_t hex_value = 0;
-        if (!ParseHexValue(code.users_code, &hex_value)) {
+        const std::optional<uint32_t> parsed =
+            videosynth::ParseBiphaseHexCode(code.users_code);
+        if (!parsed) {
           result->is_valid = false;
           result->errors.push_back(
               "Laserdisc injection validation error: users_code '" +
-              code.users_code + "' is not a valid hex value.");
+              code.users_code +
+              "' must be exactly six hex digits, optionally prefixed 0x.");
           return false;
         }
-        if (hex_value > 0xFFFFFFu) {
+        const uint32_t hex_value = *parsed;
+        const uint32_t key = (hex_value >> 20u) & 0x0Fu;
+        if (key != kBiphaseKeyNibble) {
           result->is_valid = false;
           result->errors.push_back(
-              "Laserdisc injection validation error: users_code '" +
-              code.users_code + "' exceeds 24-bit range (max 0xFFFFFF).");
+              "Laserdisc injection validation error: users_code key nibble "
+              "must be 8 (IEC §10.1.9); '" +
+              code.users_code + "' has " + HexNibble(key) + ".");
           return false;
         }
         const uint32_t x1 = (hex_value >> 16u) & 0x0Fu;
@@ -772,7 +767,45 @@ bool ValidateLaserdiscSectionTypeAndCodes(
           result->errors.push_back(
               "Laserdisc injection validation error: users_code D nibble "
               "(bits 15-12) must be 0xD (IEC §10.1.9); '" +
-              code.users_code + "' has D=0x" + std::to_string(d_nibble) + ".");
+              code.users_code + "' has D=0x" + HexNibble(d_nibble) + ".");
+          return false;
+        }
+      }
+
+      // Programme status code format (IEC 60856/60857 §10.1.8, Amendment 2
+      // Appendix C): 8 DC|BA X3 X4 X5. Six hex digits; key nibble 0x8; the CX
+      // nibbles DC (CX on) or BA (CX off). X3-X5 are written as given: some
+      // fixtures reproduce discs whose X5 is not the Hamming check over X4.
+      if (code.code_type == "programme_status" &&
+          code.programme_status_specified) {
+        const std::optional<uint32_t> parsed =
+            videosynth::ParseBiphaseHexCode(code.programme_status);
+        if (!parsed) {
+          result->is_valid = false;
+          result->errors.push_back(
+              "Laserdisc injection validation error: programme_status '" +
+              code.programme_status +
+              "' must be exactly six hex digits, optionally prefixed 0x.");
+          return false;
+        }
+        const uint32_t hex_value = *parsed;
+        const uint32_t key = (hex_value >> 20u) & 0x0Fu;
+        if (key != kBiphaseKeyNibble) {
+          result->is_valid = false;
+          result->errors.push_back(
+              "Laserdisc injection validation error: programme_status key "
+              "nibble must be 8 (IEC §10.1.8); '" +
+              code.programme_status + "' has " + HexNibble(key) + ".");
+          return false;
+        }
+        const uint32_t cx = (hex_value >> 12u) & 0xFFu;
+        if (cx != 0xDCu && cx != 0xBAu) {
+          result->is_valid = false;
+          result->errors.push_back(
+              "Laserdisc injection validation error: programme_status CX "
+              "nibbles (bits 19-12) must be DC (CX on) or BA (CX off); '" +
+              code.programme_status + "' has " + HexNibble(cx >> 4u) +
+              HexNibble(cx & 0x0Fu) + ".");
           return false;
         }
       }
@@ -1274,7 +1307,9 @@ void ValidateSharedNoiseParameters(const videosynth::Section& section,
     result->warnings.push_back(
         "Noise warning in section '" + section.name +
         "': noise.shared is set on a CAV section without a picture_number "
-        "code; pressing noise falls back to output position.");
+        "code; its disc position is inferred from the nearest numbered "
+        "frames, so pressing noise lines up across captures only if the gap "
+        "to them is the same in every capture.");
   }
 }
 
@@ -2730,6 +2765,14 @@ void ValidateEfmDataOutput(const videosynth::Project& project,
 
   if (efm_data.image.empty()) {
     error("laserdisc.efm_data.image must name a sector image file.");
+  } else {
+    std::string image_root_error;
+    if (!ValidateAssetRootToken(efm_data.image, "Project configuration error",
+                                "laserdisc.efm_data.image",
+                                &image_root_error)) {
+      result->is_valid = false;
+      result->errors.push_back(image_root_error);
+    }
   }
   // ECMA-130 14.2: a Sector Address is MIN:SEC:FRAC in BCD, up to 99:59:74.
   const std::string max_address = std::to_string(kMaxEfmSectorAddress);
@@ -3118,10 +3161,18 @@ ValidationResult ProjectValidator::Validate(const Project& project) {
       result.is_valid = false;
       result.errors.push_back(output_root_error);
     }
+    // The metadata sidecar is derived from video_path (colocated); a path
+    // ending in ".meta" derives itself and would overwrite the video.
+    if (videosynth::DeriveMetadataPath(project.output.video_path) ==
+        project.output.video_path) {
+      result.is_valid = false;
+      result.errors.push_back(
+          "Project configuration error: output.video_path '" +
+          project.output.video_path +
+          "' is the path of its own metadata sidecar; give the video file a "
+          "different extension than '.meta'.");
+    }
   }
-
-  // The metadata sidecar path is always derived from video_path (colocated),
-  // so it needs no separate "must be set" / "must differ" validation.
 
   const std::string& sig_type = project.output.signal_type;
   if (sig_type != "composite" && sig_type != "yc") {

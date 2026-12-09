@@ -104,6 +104,7 @@ output:
   video_path:
   signal_type:
   truth:
+  audio_container:
 
 line_injections:
   placement:

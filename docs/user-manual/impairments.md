@@ -2,7 +2,7 @@
 
 A clean synthetic signal proves that a decoder works. A deliberately degraded one proves how it fails. videosynth can add controlled amounts of noise and dropout to any section, with reproducible seeds, so a decoder or restoration tool can be exercised against a known level of damage.
 
-Noise and dropouts are declared per section, so damage can vary along the timeline — a clean passage, then a noisy one, then a scratch that appears and fades. So is the luma bandwidth limit. The `channel:` and `chroma_error:` blocks are project-level: the first describes the pressing, the second the capture. A LaserDisc project can add the LaserVision pressing and replay channel in `laserdisc.channel`.
+Noise and dropouts are declared per section, so damage can vary along the timeline — a clean passage, then a noisy one, then a scratch that appears and fades. So are the luma bandwidth limit and the picture response. The `channel:`, `chroma_error:` and `line_timing:` blocks are project-level: the first describes the pressing, the other two the capture. A LaserDisc project can add the LaserVision pressing and replay channel in `laserdisc.channel`.
 
 ## Noise
 
@@ -82,7 +82,7 @@ The `shared:` sub-block is the pressing layer:
         spectrum: [[0.0, 0.0], [5.0, -3.0]]
 ```
 
-- The pressing layer is keyed by **disc position** — the CAV picture number, or the output position plus the first-picture offset when there is none. It ignores sections and output position, so captures line up on the picture even when one starts later, skips or replays.
+- The pressing layer is keyed by **disc position** — the CAV picture number; a frame without one carries on from the frame before it (or counts back from the first picture number), and a project with no picture numbers at all uses the output position plus the first-picture offset. It ignores sections and output position, so captures line up on the picture even when one starts later, skips or replays.
 - It takes no `noise_spread_db`. Its level is constant unless it has a `level_term` (below), which follows the pressing's own picture, so it is identical in every capture whatever the rest of each capture's signal is.
 - It moves with the picture: `channel.timing_offset_samples` delays it as it delays the picture, so a capture with its own offset still lines up with the other captures of its pressing once the picture is aligned.
 - `shared.noise_seed` is required. It is mixed with a layer-specific constant, so reusing a capture seed still gives independent noise.
@@ -102,7 +102,7 @@ On real discs the pressing noise often gets quieter as the picture gets brighter
 
 The curve is read from the picture as generated, before the channel stage and any capture's noise, so every capture of the pressing carries the same term. See the [reference](../reference/section-noise.md#shared-level_term).
 
-To set up a pressing, give every project of that pressing the same `shared:` block and a different capture `noise_seed`. On CAV, put the `shared:` block on sections carrying `picture_number` codes; elsewhere it falls back to output position and videosynth warns.
+To set up a pressing, give every project of that pressing the same `shared:` block and a different capture `noise_seed`. On CAV, put the `shared:` block on sections carrying `picture_number` codes; elsewhere its disc position is inferred from the neighbouring numbered frames, which lines up only if every capture has the same gap to them, and videosynth warns.
 
 ### Why the bounds
 
@@ -112,7 +112,7 @@ To set up a pressing, give every project of that pressing the same `shared:` blo
 
 ### Measuring the result
 
-The two-component model is designed to be measurable from the picture by analysis tools that report Black PSNR and White SNR. Measuring the *white* figure needs a white reference on the measurement line — PAL frame line 19, NTSC frame line 20 — which in practice means a VITS.
+The two-component model is designed to be measurable from the picture by analysis tools that report Black PSNR and White SNR. Measuring the *white* figure needs a white reference on the measurement line — frame line 19 on PAL and SECAM, frame line 20 on NTSC and PAL-M — which in practice means a VITS.
 
 videosynth warns when `noise_spread_db` is set and no VITS targets that line. The signal is generated correctly regardless; the warning is about whether the target you asked for can be verified downstream. See [VITS](vits.md).
 
@@ -122,7 +122,7 @@ With `noise_seed` set, the noise is identical on every run. Without it, each run
 
 Fixed seeds are what make multi-source "stacking" sets meaningful: several projects generate the same disc content with the *same* dropout seed (surface defects are a property of the disc and repeat on every play) but *different* noise seeds (electronic noise is fresh each time). A stacking tool can then be tested on whether it correctly averages away the noise while respecting the repeatable damage. Add a common `shared:` layer to model noise that belongs to the pressing and does not average away.
 
-Capture noise and dropouts are keyed by section and output position, so they match between projects only when the projects' timelines match. The shared noise layer, and dropouts with [`anchor: disc`](#pressing-defects-unflagged-and-disc-anchored-dropouts), are keyed by disc position and match regardless.
+Capture noise and random dropouts are keyed by section and output position (section-anchored scratches by section and position within the section), so they match between projects only when the projects' timelines match. The shared noise layer, and dropouts with [`anchor: disc`](#pressing-defects-unflagged-and-disc-anchored-dropouts), are keyed by disc position and match regardless.
 
 ## Dropouts
 
@@ -203,7 +203,7 @@ It carries one table, `dropout_run`, with one row per contiguous dropout run:
 | `frame_id` | Frame the run is in |
 | `sample_start` | First affected sample |
 | `sample_count` | Length of the run |
-| `severity` | `25` for runs entirely in the non-visible VBI, `75` for runs intersecting the active picture |
+| `severity` | `25` outside the active picture, `75` inside it; a run that crosses the boundary is split into one row of each |
 
 This is ground truth for the flagged dropouts. A dropout-detection or concealment tool can be scored directly against it: every flagged dropout videosynth introduced is listed, with its exact extent. Dropouts with `flagged: false` are not listed.
 

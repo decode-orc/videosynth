@@ -10,6 +10,18 @@ Only nine top-level blocks exist: `project`, `cvbs_presets`, `output`, `line_inj
 
 The same message shape appears for every block — `section contains unsupported field: 'duration_frame'`, `cvbs_presets contains unsupported field: 'field_order'`. Unknown keys are always errors, never silently ignored.
 
+### `… must be an integer` / `… must be true or false`
+
+A value of the wrong type is an error rather than being replaced by the default: `start_frame: ten`, `scale: 2.5` or `secam_field_identification: sometimes` fails the project. Give a whole number, or `true`/`false`.
+
+### `… must have at least one point; omit the key for none`
+
+An empty curve list such as `spectrum: []` or `response_db: []` is an error. Leave the key out for the default (white noise, no response, identity curve).
+
+### `output.video_path '….meta' is the path of its own metadata sidecar`
+
+The metadata sidecar takes the video path with its extension replaced by `.meta`, so a video path ending in `.meta` would overwrite itself. Use `.cvbs` (or `.cvbsy` for Y/C).
+
 ## Presets
 
 ### `signal_state_preset must be 'STANDARD_STABLE_UNLOCKED' for SECAM projects`
@@ -246,6 +258,14 @@ Chapters are 0–79.
 
 The users code hex `0x8X₁D…` requires X₁ in 0–7, and the D digit must be `D`. `"0x87D000"` is valid; `"0x88D000"` is not.
 
+### `programme_status '…' must be exactly six hex digits, optionally prefixed 0x` / `users_code '…' must be exactly six hex digits`
+
+The 24-bit code is written as six hex digits, with or without `0x`: `"0x8DC000"` or `"8DC000"`. Quote the value so YAML keeps it as written.
+
+### `programme_status key nibble must be 8` / `programme_status CX nibbles (bits 19-12) must be DC (CX on) or BA (CX off)`
+
+A programme status code is `8DC…` with CX noise reduction on or `8BA…` with it off. The **Programme Status Code** dialog in the GUI builds a valid word from readable fields. `users_code` likewise starts with `8` (`users_code key nibble must be 8`).
+
 ### `CAV lead_out section has 500 frames; IEC 2 mm minimum at 1.6 um track pitch requires 1250`
 
 A warning, not an error. IEC requires 2 mm of track after the programme, which is 1250 frames at the 1.6 µm pitch; a CAV lead-in needs 938 frames for the same reason (`CAV lead_in section has N frames; IEC 1.5 mm minimum …`). Extend the section if the disc should conform.
@@ -308,6 +328,10 @@ SECAM carries its colour as frequency-modulated subcarriers, with no quadrature 
 
 An empty `line_timing:` block configures nothing. Omit the block for a perfectly time-base-corrected picture. `line_correlation`, `seed` and `include_burst` alone configure nothing either: add one of the figures, or a `shared:` layer. `shared:` must likewise set its `line_ns`, `field_ns` or `slope_ns`.
 
+### `line_timing.line_correlation needs one of: line_ns, field_ns, slope_ns`
+
+`line_correlation` only shapes the per-line error, so on its own it describes no timing error. Add `line_ns` (or another figure) beside it, or remove it.
+
 ### `line_timing.seed seeds the capture layer, which sets none of: line_ns, field_ns, slope_ns`
 
 The top-level `seed` belongs to the capture layer. With only a `shared:` layer, put the seed inside `shared:`, or remove it.
@@ -346,7 +370,7 @@ The only preset is `domesday`. For any other response, give the curves as a map:
 
 ### `Picture response validation error: … must be in the range …` / `strictly ascending`
 
-Horizontal frequencies run from 0 MHz to 2 f_sc (8.867 MHz PAL, 7.159 MHz NTSC, 7.151 MHz PAL-M); vertical ones from 0 to 0.5 cycles per frame row. Levels must lie between −60 and +20 dB, and each curve's frequencies must increase from point to point.
+Horizontal frequencies run from 0 MHz to 2 f_sc (8.867 MHz PAL and SECAM, 7.159 MHz NTSC, 7.151 MHz PAL-M); vertical ones from 0 to 0.5 cycles per frame row. Levels must lie between −60 and +20 dB, and each curve's frequencies must increase from point to point.
 
 ### A softened still looks no different below 2 MHz
 
@@ -374,7 +398,7 @@ A warning: with no white spread there is no level-dependent term, so the table h
 
 ### `spectrum frequency must be in the range` / `strictly ascending` / `relative_db must be in the range`
 
-The same messages name `spread_spectrum`, `shared.spectrum` or `shared.level_term.spectrum` when that table is at fault. Spectrum breakpoints run from 0 MHz up to the 4fsc Nyquist frequency (8.867 MHz for PAL, 7.159 MHz for NTSC, 7.151 MHz for PAL-M, whatever the `sample_encoding_preset`), each frequency higher than the one before, with levels between −60 and +40 dB.
+The same messages name `spread_spectrum`, `shared.spectrum` or `shared.level_term.spectrum` when that table is at fault. Spectrum breakpoints run from 0 MHz up to the 4fsc Nyquist frequency (8.867 MHz for PAL and SECAM, 7.159 MHz for NTSC, 7.151 MHz for PAL-M, whatever the `sample_encoding_preset`), each frequency higher than the one before, with levels between −60 and +40 dB.
 
 ### `noise.shared does not take noise_spread_db`
 
@@ -392,9 +416,9 @@ The level term needs a level and a curve. Add both; a one-point `level_db` such 
 
 The pressing layer needs a level and a seed. The seed is what makes several captures share the same pressing noise — give every project of one pressing the same value.
 
-### `pressing noise falls back to output position`
+### `its disc position is inferred from the nearest numbered frames`
 
-A warning. On a CAV disc, a section with `shared:` but no `picture_number` code has no picture number to key its pressing noise on, so it uses the output position instead. Captures that start at different points will not share that section's pressing noise. Add a `picture_number` code, or accept the fallback for lead-in and lead-out sections.
+A warning. On a CAV disc, a section with `shared:` but no `picture_number` code has no picture number to key its pressing noise on. Its disc position is inferred instead: it carries on from the frame before it, or counts back from the first picture number. Captures whose gap between this section and the numbered frames differs will not share that section's pressing noise. Add a `picture_number` code, or accept the fallback for lead-in and lead-out sections.
 
 ### `dropouts block has no active type`
 

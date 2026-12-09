@@ -1632,5 +1632,132 @@ TEST(YamlProjectParserTest, ParsesDifferentialAndCrosstalk) {
   EXPECT_TRUE(chroma_error.crosstalk.alternate_with_switch);
 }
 
+// The first parse error for `yaml`, or "" when it parses.
+std::string FirstParseError(const std::string& yaml) {
+  const ParseResult result = YamlProjectParser().ParseString(yaml);
+  if (result.ok || result.errors.empty()) {
+    return "";
+  }
+  return result.errors[0];
+}
+
+TEST(YamlProjectParserTest, RejectsNonIntegerValuesInsteadOfDefaulting) {
+  const struct {
+    std::string section_body;
+    std::string error;
+  } cases[] = {
+      {"    start_frame: ten\n", "section.start_frame must be an integer"},
+      {"    start_frame: 2.5\n", "section.start_frame must be an integer"},
+      {"    osd:\n      overlays:\n        - text: A\n          x: left\n",
+       "section.osd.overlays[].x must be an integer"},
+      {"    osd:\n      overlays:\n        - text: A\n          y: 1.5\n",
+       "section.osd.overlays[].y must be an integer"},
+      {"    osd:\n      overlays:\n        - text: A\n          scale: 2.5\n",
+       "section.osd.overlays[].scale must be an integer"},
+      {"    dropouts:\n      random: { scale: 2.5 }\n",
+       "section.dropouts.random.scale must be an integer"},
+      {"    dropouts:\n      scratch: { scale: high }\n",
+       "section.dropouts.scratch.scale must be an integer"},
+  };
+  for (const auto& test_case : cases) {
+    EXPECT_NE(FirstParseError(MakeVideoSectionYaml(test_case.section_body))
+                  .find(test_case.error),
+              std::string::npos)
+        << test_case.section_body;
+  }
+}
+
+TEST(YamlProjectParserTest, ReadsIntegerOverlayAndDropoutValues) {
+  const ParseResult result = YamlProjectParser().ParseString(
+      MakeVideoSectionYaml("    start_frame: 3\n"
+                           "    dropouts:\n      random: { scale: 4 }\n"
+                           "    osd:\n      overlays:\n"
+                           "        - { text: A, x: 10, y: 20, scale: 2 }\n"
+                           "        - { text: B }\n"));
+  ASSERT_TRUE(result.ok) << result.errors[0];
+  const Section& section = result.project.sections[0];
+  EXPECT_EQ(section.start_frame, 3);
+  EXPECT_EQ(section.dropouts.random.scale, 4);
+  ASSERT_EQ(section.osd.overlays.size(), 2U);
+  EXPECT_EQ(section.osd.overlays[0].x, 10);
+  EXPECT_EQ(section.osd.overlays[0].y, 20);
+  EXPECT_EQ(section.osd.overlays[0].scale, 2);
+  EXPECT_EQ(section.osd.overlays[1].x, 0);
+  EXPECT_EQ(section.osd.overlays[1].y, 0);
+  EXPECT_EQ(section.osd.overlays[1].scale, 1);
+}
+
+TEST(YamlProjectParserTest, RejectsNonBooleanSecamFieldIdentification) {
+  EXPECT_NE(
+      FirstParseError(PresetYaml("  video_standard_preset: SECAM\n"
+                                 "  secam_field_identification: sometimes\n"))
+          .find("cvbs_presets.secam_field_identification must be true "
+                "or false"),
+      std::string::npos);
+}
+
+TEST(YamlProjectParserTest, EmptyScalarsAreEmptyNotTheTextNull) {
+  const ParseResult result = YamlProjectParser().ParseString(
+      "cvbs_presets:\n"
+      "  video_standard_preset: PAL\n"
+      "output:\n"
+      "  video_path:\n"
+      "sections:\n"
+      "  - name:\n"
+      "    type: progressive\n"
+      "    source:\n");
+  ASSERT_TRUE(result.ok) << result.errors[0];
+  EXPECT_EQ(result.project.output.video_path, "");
+  EXPECT_EQ(result.project.output.metadata_path, "");
+  EXPECT_EQ(result.project.sections[0].name, "");
+  EXPECT_EQ(result.project.sections[0].source, "");
+}
+
+TEST(YamlProjectParserTest, RejectsEmptyCurveLists) {
+  const struct {
+    std::string section_body;
+    std::string error;
+  } cases[] = {
+      {"    noise:\n      noise_db: 40\n      spectrum: []\n",
+       "'noise.spectrum' must have at least one point"},
+      {"    noise:\n      noise_db: 40\n      noise_spread_db: 3\n"
+       "      spread_spectrum: []\n",
+       "'noise.spread_spectrum' must have at least one point"},
+      {"    noise:\n      shared: { noise_db: 40, noise_seed: 1, spectrum: [] "
+       "}\n",
+       "must have at least one point"},
+  };
+  for (const auto& test_case : cases) {
+    EXPECT_NE(FirstParseError(MakeVideoSectionYaml(test_case.section_body))
+                  .find(test_case.error),
+              std::string::npos)
+        << test_case.section_body;
+  }
+  const std::string project_level[] = {
+      "chroma_error:\n  differential: { gain: [] }\n",
+      "chroma_error:\n  differential: { phase_deg: [] }\n",
+      "laserdisc:\n  channel:\n    response_db: []\n",
+  };
+  for (const std::string& block : project_level) {
+    EXPECT_NE(FirstParseError(block + MakeVideoSectionYaml(""))
+                  .find("must have at least one point"),
+              std::string::npos)
+        << block;
+  }
+}
+
+TEST(YamlProjectParserTest, EmptyListsTheEditorCanSaveStillParse) {
+  // The emitter writes these even when empty; the validator reports them.
+  EXPECT_EQ(FirstParseError("laserdisc:\n  channel:\n"
+                            "    group_delay: { points_ns: [] }\n" +
+                            MakeVideoSectionYaml("")),
+            "");
+  EXPECT_EQ(FirstParseError("laserdisc:\n  channel:\n"
+                            "    response_by_picture:\n"
+                            "      - { picture: 1, response_db: [] }\n" +
+                            MakeVideoSectionYaml("")),
+            "");
+}
+
 }  // namespace
 }  // namespace videosynth

@@ -61,7 +61,7 @@ The PAL set is the CCIR Rec. 473-3 Annex I signals of IEC 60856 §9.1.3, Figures
 
 ### `custom`
 
-Any valid VBI line. The overlap and reserved-range rules still apply.
+Any frame line in range for the standard (not restricted to the VBI). The overlap and reserved-range rules still apply.
 
 ## Compatibility with laserdisc codes
 

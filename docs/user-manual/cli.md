@@ -61,6 +61,8 @@ videosynth --project projects/stacking/pal_discsim_A.yaml \
     --output-root /mnt/scratch/videosynth
 ```
 
+A relative `--output-root` (like a relative `--asset-root` path or `VIDEOSYNTH_*_DIR` value) is anchored to the project file's directory, not the working directory, so batch scripts should pass an absolute path. `VIDEOSYNTH_OUTPUT_DIR`, when set, replaces the project-directory default.
+
 This is how batch runs keep generated media out of the source tree, and it is the reason projects should always name their artefacts through `{output}/…` rather than with a bare relative path.
 
 `--asset-root` does the same for any other logical root, and can register new ones:
@@ -109,7 +111,7 @@ set -euo pipefail
 
 for project in projects/general/*.yaml; do
     echo "== $project"
-    videosynth --project "$project" --output-root build/project-output/general
+    videosynth --project "$project" --output-root "$PWD/build/project-output/general"
 done
 ```
 

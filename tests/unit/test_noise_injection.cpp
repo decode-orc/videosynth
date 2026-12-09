@@ -639,7 +639,8 @@ TEST(NoiseInjectionTest, ValidatorWarnsSharedNoiseOnCavWithoutPictureNumber) {
   const bool warned = std::any_of(
       result.warnings.begin(), result.warnings.end(),
       [](const std::string& warning) {
-        return warning.find("pressing noise falls back to output position") !=
+        return warning.find(
+                   "its disc position is inferred from the nearest numbered") !=
                std::string::npos;
       });
   EXPECT_TRUE(warned);

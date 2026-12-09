@@ -34,8 +34,10 @@ double SubcarrierFrequencyHz(Standard standard) {
     return 3579545.0;
   }
   if (standard == Standard::kPalM) {
-    // ITU-R BT.470-6 Table 2 item 2.11a: M/PAL subcarrier 3 579 611.49 Hz.
-    return 3579611.49;
+    // ITU-R BT.470-6 Table 2 item 2.11a / BT.1700: M/PAL subcarrier
+    // fsc = 909/4 × fH (nominally 3 575 611.49 Hz), line-locked to the 4fsc
+    // sampling rate.
+    return 909.0 * 525.0 * 30000.0 / 1001.0 / 4.0;
   }
   return 0.0;
 }

@@ -76,9 +76,11 @@ inline TimingConstants GetTimingConstants(Standard standard) {
         // ITU-R BT.470-6 Table 1 item 2: System M field frequency 60 Hz
         // (59.94 for colour). M/PAL uses the same M-system frame rate.
         .frame_rate_hz = 30000.0 / 1001.0,
-        // ITU-R BT.470-6 Table 2 item 2.11a: M/PAL nominal fsc =
-        // 3 579 611.49 Hz; 4fsc = 14 318 445.96 Hz.
-        .sample_rate_4fsc_hz = 14318445.96,
+        // ITU-R BT.470-6 Table 2 item 2.11a / BT.1700: M/PAL fsc =
+        // 909/4 × fH (nominally 3 575 611.49 Hz). The CVBS File Format
+        // Specification (video-standard-presets.md, PAL-M) line-locks 4fsc
+        // to 4 × 525 × (30000/1001) × (909/4) = 14 302 447.55 Hz.
+        .sample_rate_4fsc_hz = 909.0 * 525.0 * 30000.0 / 1001.0,
     };
   }
 

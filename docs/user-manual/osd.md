@@ -21,21 +21,24 @@ sections:
 ## How it is rendered
 
 - A static 96-glyph 8×8 bitmap font covering printable ASCII (0x20–0x7F), derived from the IBM PC BIOS VGA font.
-- Each glyph pixel becomes a `scale` × `scale` block of output pixels.
-- **Luma only.** The chroma channel is untouched, so overlays are monochrome regardless of what is underneath.
-- Rendered **last** in per-frame generation, after the active picture and after VBI injection, so tokens can report what was actually written into the VBI of that frame.
+- Each glyph pixel becomes a block `scale` samples wide and `scale` field lines high.
+- **Monochrome.** Written pixels take the luma level and neutral chroma (zero; on SECAM, the undeviated subcarrier), so the picture's colour does not show through. A `transparent` background is not written.
+- Text edges are band-limited to the video band (6 MHz on 625-line standards, 4.2 MHz on 525-line), so they ring slightly rather than being hard-keyed.
+- Rendered after the active picture and after VBI injection, so tokens can report what was actually written into the VBI of that frame. Noise, dropouts, chroma error, line timing and channel impairments are applied afterwards, on top of the overlay.
 - Rendered **twice per frame**, once per field, at the same y-offset within each field's active picture, so the text is stable rather than interlace-flickering.
-- Pixels falling outside the active picture area are silently clipped.
+- Pixels falling outside the active picture area are silently clipped, and an overlay whose `y` is at or below the field's last active line is not drawn.
+- Characters outside printable ASCII (including each byte of a UTF-8 character) leave a blank gap with no background.
+- OSD is not part of the [picture truth](../reference/output.md#truth); a project with `output.truth` and overlays gets a warning.
 
 ## Overlay fields
 
 | Key | Type | Range | Meaning |
 |-----|------|-------|---------|
 | `text` | string | — | Literal text, optionally containing substitution tokens |
-| `x` | int | — | Horizontal position in active-area pixels |
-| `y` | int | — | Vertical position in active-area pixels |
-| `scale` | int | 1–4 | Glyph magnification |
-| `fg_luma` | enum | `white`, `light_grey`, `dark_grey`, `black` | Text level |
+| `x` | int | — | Horizontal position in 4fsc samples from the start of the active window (default 0) |
+| `y` | int | — | Vertical position in field lines from each field's first active line (default 0) |
+| `scale` | int | 1–4 | Glyph magnification (default 1) |
+| `fg_luma` | enum | `white`, `light_grey`, `dark_grey`, `black` | Text level (default `white`) |
 | `bg_luma` | enum | `transparent`, `white`, `light_grey`, `dark_grey`, `black` | Background level; `transparent` writes no background (default) |
 
 The four luma steps are full white (1.0), light grey (0.75), dark grey (0.25) and black (0.0). A `black` background behind `white` text is the most legible combination over arbitrary picture content.
@@ -48,7 +51,7 @@ A section may carry any number of overlays.
 |-------|-------------|
 | `{picture_number}` | The CAV picture number written into this frame's VBI, zero-padded to five digits |
 | `{biphase_hex}` | The 6-digit uppercase hex biphase code words for this frame, space separated |
-| `{phase_id}` | The colour-frame sequence index — 0–3 for PAL and PAL-M, 0–1 for NTSC |
+| `{phase_id}` | The colour-frame sequence index — 0–3 for PAL and PAL-M, 0–1 for NTSC and SECAM |
 | `{section_name}` | The section's `name:` field, verbatim |
 | `{timecode}` | CLV programme timecode `HH:MM:SS:FF` |
 | `{frame_number}` | 1-based position of this frame in the whole output, zero-padded to five digits |
@@ -69,7 +72,7 @@ Putting both on screen is the quickest way to see where a disc's addressing dive
 
 ### Missing values
 
-A token whose value is unavailable renders as an all-zero field of the **same width** as a real value, so the overlay layout never shifts between frames. A picture number that is not present reads `00000`, not an empty gap.
+A `{picture_number}` or `{timecode}` whose value is unavailable renders as an all-zero field of the **same width** as a real value (`00000`, `00:00:00:00`), so the overlay layout does not shift between frames. `{biphase_hex}` shows a single `000000` when no code is written, and `{cadence}` shows `-` in a video-cadence section. `{frame_number}` grows beyond five digits after frame 99999, and `{film_frame}` is not padded.
 
 Unknown token names are rejected at validation time, so a typo fails the project rather than appearing literally on screen.
 
@@ -114,7 +117,7 @@ Timecode burn-in on a CLV disc:
       overlays:
         - text: "{timecode}"
           x: 240
-          y: 500
+          y: 250
           scale: 2
           fg_luma: white
           bg_luma: dark_grey

@@ -69,7 +69,7 @@ frequency are mutually exclusive; remove one.
 | `start` | float | Yes | 0–22 000 Hz | — |
 | `end` | float | Yes | 0–22 000 Hz | — |
 | `mode` | string | No | `up`, `down`, `bounce` | `up` |
-| `period` | float | No | 0 – section duration in seconds | `0` |
+| `period` | float | No | 0 – section duration in seconds (checked only when `duration_frames` is a number) | `0` |
 
 | `mode` | Sweep |
 |--------|-------|
@@ -85,7 +85,7 @@ Instantaneous frequency drives a phase accumulator, so swept tones stay phase-co
 
 | Key | Type | Required | Default | Description |
 |-----|------|----------|---------|-------------|
-| `path` | string | Yes | — | A `.wav` or `.flac` file. Resolved through the [asset roots](asset-roots.md) like `source`, e.g. `"{project}/narration.flac"` |
+| `path` | string | Yes | — | A `.wav` or `.flac` file, recognised by its extension (any case). Resolved through the [asset roots](asset-roots.md) like `source`, e.g. `"{project}/narration.flac"` |
 | `repeat` | bool | No | `false` | Restart the file when it ends |
 
 The file plays from its first sample at the start of each section run (each contiguous run of output frames from one section). When it ends, the rest of the run is silent, or with `repeat: true` the file starts again, as often as needed. Without `repeat`, a file shorter than a section of known length produces a warning.
@@ -96,7 +96,7 @@ Mono files play on both channels. Files with more than two channels are rejected
 
 | Key | Type | Required | Default | Description |
 |-----|------|----------|---------|-------------|
-| `stream` | int | No | `0` | Which audio stream of the video, counted from 0 among its audio streams |
+| `stream` | int | No | `0` | Which audio stream of the video, counted from 0 among its audio streams; a negative value is a validation error |
 
 `video_audio: {}` takes the first audio stream. The section `source` must be a video (MKV or MP4), not an EXR still, and a `stream` the video does not have is a validation error.
 

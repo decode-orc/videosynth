@@ -120,14 +120,23 @@ bool ParseDurationFrames(const YAML::Node& section_node, Section* section,
 
 // Parses a noise `spectrum:` table: a sequence of [MHz, relative dB] pairs.
 // Value ranges and ordering are checked by the validator.
+// An empty list is an error unless allow_empty is set: a curve the emitter
+// can write empty (it is checked by the validator instead) passes allow_empty
+// so a project saved mid-edit still loads.
 bool ParseNoiseSpectrum(const YAML::Node& spectrum_node,
                         const std::string& context,
                         std::vector<NoiseSpectrumPoint>* spectrum,
-                        std::vector<std::string>* errors) {
+                        std::vector<std::string>* errors,
+                        bool allow_empty = false) {
   if (!spectrum_node.IsSequence()) {
     errors->push_back(context +
                       " must be a sequence of [frequency_mhz, relative_db] "
                       "pairs.");
+    return false;
+  }
+  if (!allow_empty && spectrum_node.size() == 0U) {
+    errors->push_back(context +
+                      " must have at least one point; omit the key for none.");
     return false;
   }
   spectrum->clear();
@@ -457,6 +466,11 @@ bool ParseVerticalResponseCurve(const YAML::Node& curve_node,
         " must be a sequence of [cycles_per_row, relative_db] pairs.");
     return false;
   }
+  if (curve_node.size() == 0U) {
+    errors->push_back(context +
+                      " must have at least one point; omit the key for none.");
+    return false;
+  }
   curve->clear();
   for (const YAML::Node& point_node : curve_node) {
     if (!point_node.IsSequence() || point_node.size() != 2U) {
@@ -505,11 +519,8 @@ bool ParsePictureResponse(const YAML::Node& node,
   if (!errors->empty()) {
     return false;
   }
-  if (!node["horizontal_db"] && !node["vertical_db"]) {
-    errors->push_back(context +
-                      " must set at least one of: horizontal_db, vertical_db.");
-    return false;
-  }
+  // A map with neither curve (as the GUI saves an empty custom response)
+  // parses; the validator reports it.
   if (node["horizontal_db"] &&
       !ParseNoiseSpectrum(node["horizontal_db"], context + ".horizontal_db",
                           &response->horizontal_db, errors)) {
@@ -710,6 +721,28 @@ bool ParseInteger(const YAML::Node& node, const std::string& key,
   return true;
 }
 
+// Reads an optional integer key, leaving *value at its default when the key
+// is absent. A present value that is not an integer is a parse error rather
+// than being replaced by the default.
+bool ParseOptionalInteger(const YAML::Node& node, const std::string& key,
+                          const std::string& context, int* value,
+                          std::vector<std::string>* errors) {
+  if (!node[key]) {
+    return true;
+  }
+  return ParseInteger(node, key, context, value, errors);
+}
+
+// A scalar's text, or "" when the key is absent or has no value. yaml-cpp
+// renders an empty value (`key:`) as the string "null", which would otherwise
+// pass as a real path or name.
+std::string ScalarTextOrEmpty(const YAML::Node& node) {
+  if (!node || node.IsNull()) {
+    return "";
+  }
+  return node.as<std::string>("");
+}
+
 // Parses a section's `laserdisc:` block: the disc area the section belongs
 // to and the biphase codes it carries. The codes become the section's
 // laserdisc line injection.
@@ -879,7 +912,9 @@ bool ParseDropoutType(const YAML::Node& node, const std::string& name,
   if (!errors->empty()) {
     return false;
   }
-  block->scale = node["scale"].as<int>(0);
+  if (!ParseOptionalInteger(node, "scale", context, &block->scale, errors)) {
+    return false;
+  }
   if (block->scale > 0) {
     block->enabled = true;
   }
@@ -1012,15 +1047,22 @@ bool ParseChannel(const YAML::Node& root, Project* project,
   return true;
 }
 
-// Parses a sequence of [x, y] number pairs into *points via make_point.
+// Parses a sequence of [x, y] number pairs into *points via make_point. An
+// empty list is an error unless allow_empty is set (see ParseNoiseSpectrum).
 template <typename Point, typename MakePoint>
 bool ParsePointPairs(const YAML::Node& node, const std::string& context,
                      const std::string& pair_names, MakePoint make_point,
                      std::vector<Point>* points,
-                     std::vector<std::string>* errors) {
+                     std::vector<std::string>* errors,
+                     bool allow_empty = false) {
   if (!node.IsSequence()) {
     errors->push_back(context + " must be a sequence of [" + pair_names +
                       "] pairs.");
+    return false;
+  }
+  if (!allow_empty && node.size() == 0U) {
+    errors->push_back(context +
+                      " must have at least one point; omit the key for none.");
     return false;
   }
   points->clear();
@@ -1077,7 +1119,7 @@ bool ParseGroupDelay(const YAML::Node& node, GroupDelayParameters* group_delay,
             node["points_ns"], context + ".points_ns",
             "frequency_mhz, delay_ns",
             [](double mhz, double ns) { return GroupDelayPoint{mhz, ns}; },
-            &group_delay->points_ns, errors)) {
+            &group_delay->points_ns, errors, /*allow_empty=*/true)) {
       return false;
     }
   }
@@ -1120,7 +1162,7 @@ bool ParseResponseByPicture(const YAML::Node& node,
     }
     if (!ParseNoiseSpectrum(entry_node["response_db"],
                             context + "[].response_db", &entry.response_db,
-                            errors)) {
+                            errors, /*allow_empty=*/true)) {
       return false;
     }
     entries->push_back(std::move(entry));
@@ -1565,6 +1607,15 @@ bool ParseLineTimingLayer(const YAML::Node& node, const std::string& context,
       layer->enabled = true;
     }
   }
+  // The correlation only shapes the per-line figure, so on its own it
+  // describes no timing error and does not make a layer.
+  if (node["line_correlation"] && !node["line_ns"] && !node["field_ns"] &&
+      !node["slope_ns"]) {
+    errors->push_back(context +
+                      ".line_correlation needs one of: line_ns, field_ns, "
+                      "slope_ns.");
+    return false;
+  }
   if (node["seed"]) {
     try {
       layer->seed = node["seed"].as<int64_t>();
@@ -1947,9 +1998,16 @@ ParseResult ParseYamlNode(const YAML::Node& root, ILogger* logger) {
           presets["ntsc_black_setup_ire"].as<double>();
       result.project.cvbs_presets.ntsc_black_setup_ire_specified = true;
     }
-    result.project.cvbs_presets.secam_field_identification =
-        presets["secam_field_identification"].as<bool>(
-            result.project.cvbs_presets.secam_field_identification);
+    if (presets["secam_field_identification"]) {
+      try {
+        result.project.cvbs_presets.secam_field_identification =
+            presets["secam_field_identification"].as<bool>();
+      } catch (const YAML::Exception&) {
+        result.errors.push_back(
+            "cvbs_presets.secam_field_identification must be true or false.");
+        return result;
+      }
+    }
 
     const YAML::Node output = root["output"];
     if (!ReportMovedKeys(output, {{"efm_audio", "laserdisc.efm_audio"}},
@@ -1963,7 +2021,7 @@ ParseResult ParseYamlNode(const YAML::Node& root, ILogger* logger) {
       return result;
     }
 
-    result.project.output.video_path = output["video_path"].as<std::string>("");
+    result.project.output.video_path = ScalarTextOrEmpty(output["video_path"]);
     // The metadata sidecar is always colocated with the video output and is
     // never specified in the YAML; derive it from the video path.
     result.project.output.metadata_path =
@@ -2042,11 +2100,14 @@ ParseResult ParseYamlNode(const YAML::Node& root, ILogger* logger) {
       }
 
       Section section;
-      section.name = section_node["name"].as<std::string>("");
-      section.type = section_node["type"].as<std::string>("");
-      section.source = section_node["source"].as<std::string>("");
+      section.name = ScalarTextOrEmpty(section_node["name"]);
+      section.type = ScalarTextOrEmpty(section_node["type"]);
+      section.source = ScalarTextOrEmpty(section_node["source"]);
 
-      section.start_frame = section_node["start_frame"].as<int>(0);
+      if (!ParseOptionalInteger(section_node, "start_frame", "section",
+                                &section.start_frame, &result.errors)) {
+        return result;
+      }
       if (section_node["end_frame"]) {
         try {
           section.end_frame = section_node["end_frame"].as<int>();
@@ -2232,10 +2293,16 @@ ParseResult ParseYamlNode(const YAML::Node& root, ILogger* logger) {
               return result;
             }
             OsdOverlay overlay;
-            overlay.text = ov_node["text"].as<std::string>("");
-            overlay.x = ov_node["x"].as<int>(0);
-            overlay.y = ov_node["y"].as<int>(0);
-            overlay.scale = ov_node["scale"].as<int>(1);
+            overlay.text = ScalarTextOrEmpty(ov_node["text"]);
+            if (!ParseOptionalInteger(ov_node, "x", "section.osd.overlays[]",
+                                      &overlay.x, &result.errors) ||
+                !ParseOptionalInteger(ov_node, "y", "section.osd.overlays[]",
+                                      &overlay.y, &result.errors) ||
+                !ParseOptionalInteger(ov_node, "scale",
+                                      "section.osd.overlays[]", &overlay.scale,
+                                      &result.errors)) {
+              return result;
+            }
             if (ov_node["fg_luma"]) {
               overlay.fg_level_text = ov_node["fg_luma"].as<std::string>("");
               overlay.fg_level = OsdFgLevelFromString(overlay.fg_level_text);

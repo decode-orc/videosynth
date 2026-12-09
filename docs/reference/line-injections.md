@@ -31,7 +31,7 @@ How strictly the validator constrains each VITS entry's `target_lines`.
 |-------|------|
 | `standard` | Each VITS type must sit on its broadcast recommended line. Any other line is rejected. `virs` has no single recommended line and is not constrained |
 | `laserdisc` | VITS must sit on the laserdisc VBI lines — PAL 19, 20, 332, 333; NTSC/PAL-M 19, 20, 282, 283. Not available for `SECAM` |
-| `custom` | Any valid VBI line, subject to the overlap and reserved-range rules |
+| `custom` | Any frame line in range for the standard (not restricted to the VBI), subject to the overlap and reserved-range rules |
 
 `standard` is used when the key is absent.
 

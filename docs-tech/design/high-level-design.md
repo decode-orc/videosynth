@@ -283,6 +283,7 @@ Per-standard active-sample counts used by this mapping in current `4fsc` runtime
 
 - PAL: $N_a = \operatorname{round}(17{,}734{,}475 \times 52.0\,\mu s) = 922$
 - NTSC: $N_a = \operatorname{round}(14{,}318{,}180 \times 52.0\,\mu s) = 745$
+- PAL-M: $N_a = \operatorname{round}(14{,}302{,}447.55 \times 52.0\,\mu s) = 744$, with the 4fsc rate line-locked to $909 \times 525 \times 30000/1001$ Hz (CVBS File Format Specification, PAL-M preset)
 
 Properties required by this mapping:
 
@@ -603,7 +604,7 @@ For Y/C output, `output.video_path` must end in `.cvbsy`; the chroma path is der
 
 With `output.truth: true` (every standard), the pipeline also writes the component picture that went into the modulator, for scoring decoders against the source rather than against their own Y/C decode:
 
-1. **Truth File** (`<basename>.truth`): per frame, a Y, a U and a V plane (SECAM: Y, D′R, D′B), each `rows × samples_per_line` little-endian float32 values in row-major order (PAL and SECAM 576 × 922 from sample 177; NTSC and PAL-M 480 × 745 from sample 150). Y is in mV above blanking; U and V in peak mV of subcarrier with the V-switch removed; SECAM D′R and D′B are dimensionless on the nominal-deviation scale (1.0 = 280 kHz on D′R, 230 kHz on D′B, ITU-R BT.1700 Annex 1 Part C Table 4 item 10e), before precorrection and therefore unclipped.
+1. **Truth File** (`<basename>.truth`): per frame, a Y, a U and a V plane (SECAM: Y, D′R, D′B), each `rows × samples_per_line` little-endian float32 values in row-major order (PAL and SECAM 576 × 922 from sample 177; NTSC 480 × 745 and PAL-M 480 × 744, both from sample 150). Y is in mV above blanking; U and V in peak mV of subcarrier with the V-switch removed; SECAM D′R and D′B are dimensionless on the nominal-deviation scale (1.0 = 280 kHz on D′R, 230 kHz on D′B, ITU-R BT.1700 Annex 1 Part C Table 4 item 10e), before precorrection and therefore unclipped.
 2. **Sidecar** (`<basename>.truth.meta`): a SQLite database (`user_version = 2`), named and written like the EFM sidecar, with one `truth_file` row holding the layout (`BuildPictureTruthLayout`), frame count, levels and value conventions (`PictureTruthWriter::WriteSidecar`); columns of the other family of standards are NULL. SECAM adds the D′R/D′B scale columns and one `secam_frame` row per frame giving the line parity that transmits D′R.
 
 `PictureTruthWriter` (`src/picture_truth_writer.cpp`) is owned by the pipeline and driven from the thread that writes the video: the batched path appends each batch's truth frames after the samples, and the worker pool carries each frame's truth in `SynthesizedFrame::truth` to the ordered consumer. The truth is generated alongside the clean frame (see *Picture truth* under the generation stage), before the channel, chroma error, noise and dropout stages, so every capture of one picture shares its truth. Cancellation and failure remove both files.

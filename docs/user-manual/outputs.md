@@ -47,15 +47,13 @@ At 16 bits per sample that is roughly 1.4 MB per PAL frame and 0.95 MB per NTSC 
 | `sequence_continuous` | Always `TRUE` — the synthesised signal is one unbroken sequence |
 | `signal_type` | `composite` or `yc` |
 | `decoder` | The producing tool |
-| `git_branch`, `git_commit` | The build the file came from |
+| `git_branch`, `git_commit` | Always NULL |
 | `number_of_sequential_frames` | Frame count |
-| `black_level` | The black level in use — relevant for the NTSC setup option |
+| `black_level` | NULL, except on NTSC with an explicit `ntsc_black_setup_ire: 0.0`, where it is the 10-bit code of black |
 | `has_nonstandard_values` | Whether the file deliberately departs from the standard |
-| `capture_notes` | Free text |
+| `capture_notes` | Always NULL |
 
-When any section declares audio, an `audio_channel_pair` table carries one row per emitted WAV track, with the `description` from the project.
-
-Recording the git commit in the sidecar is deliberate: a generated file always says which build produced it, so a decoding result can be traced back to a specific state of videosynth.
+An `audio_channel_pair` table carries one row per emitted WAV track, with the `description` from the project; it is always created, and empty when no section declares audio. The database's `PRAGMA user_version` is 12.
 
 ## The dropout sidecar
 

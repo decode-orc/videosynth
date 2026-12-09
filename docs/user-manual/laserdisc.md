@@ -144,7 +144,7 @@ Only certain code types are legal in each disc area. These matrices are what the
 
 IEC 60856/60857 §10.1.5 requires timecodes to run **continuously** from the first frame of the programme area to the last, without resetting for any reason.
 
-videosynth enforces this for you. The `picture_number`, `programme_time_code` and `clv_picture_number` counters persist across every section boundary and keep incrementing. The CLV clocks have nothing to configure at all — they run from the start of the output.
+videosynth enforces this for you. The `picture_number`, `programme_time_code` and `clv_picture_number` counters persist across every section boundary and keep incrementing. The CLV clocks have nothing to configure at all — they start at zero in the first section that carries them and advance on every frame of a section with laserdisc codes (frames of sections without codes do not advance them).
 
 For `picture_number`, the rule is simply: **set `start_value` on the first programme section and omit it thereafter.**
 
@@ -177,11 +177,11 @@ A simulated skip lives entirely in the VBI codes: the signal itself — subcarri
 
 On NTSC discs, timecodes are frozen outside the programme area:
 
-| Section | Picture number | Programme time |
-|---------|----------------|----------------|
-| Lead-in | 0 (frozen) | 0:00 (frozen) |
+| Section | `fm_picture_number` | `fm_programme_time` |
+|---------|---------------------|---------------------|
+| Lead-in | 0 (frozen) | — (not allowed) |
 | Programme area | Incrementing | Incrementing |
-| Lead-out | Frozen at the last programme value | Frozen at the last programme value |
+| Lead-out | Frozen at the last programme value | — (not allowed) |
 
 This is handled automatically.
 
@@ -295,7 +295,7 @@ In both fields, line 16 (329 PAL, 279 NTSC) carries `users_code` when the sectio
 | `fm_programme_time` (CLV) | — | 10, 273 | — |
 | `fm_white_flag` | 11 | 11 | 11, 274 |
 
-`programme_status` (both standards) and `clv_code` (NTSC and PAL-M only) start 0.172H into the active line rather than at its start, per IEC 60856 Figure 14 / IEC 60857 Figure 11. This offset is applied automatically.
+`programme_status` (both standards) and `clv_code` (NTSC and PAL-M only) start 0.172H into the active line rather than at its start, per IEC 60856 Figure 14 / IEC 60857 Figure 11. The 40-bit FM codes (`fm_picture_number`, `fm_programme_time`) start at 0.215H (IEC 60857 Figure 13) and the white flag at 0.160H. These offsets are applied automatically.
 
 ### Film sections
 

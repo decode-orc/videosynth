@@ -180,6 +180,24 @@ TEST(ProjectValidatorTest, AcceptsOutputRootTokenInVideoPath) {
   EXPECT_TRUE(result.errors.empty());
 }
 
+TEST(ProjectValidatorTest, RejectsVideoPathThatIsItsOwnMetadataPath) {
+  Project project = MakeValidProject();
+  project.output.video_path = "{output}/clip.meta";
+
+  ProjectValidator validator;
+  const ValidationResult result = validator.Validate(project);
+
+  EXPECT_FALSE(result.is_valid);
+  bool mentions_sidecar = false;
+  for (const std::string& error : result.errors) {
+    if (error.find("is the path of its own metadata sidecar") !=
+        std::string::npos) {
+      mentions_sidecar = true;
+    }
+  }
+  EXPECT_TRUE(mentions_sidecar);
+}
+
 TEST(ProjectValidatorTest, RejectsUnknownAssetRootTokenInVideoPath) {
   Project project = MakeValidProject();
   project.output.video_path = "{outputs}/clip.cvbs";
@@ -2188,6 +2206,16 @@ TEST(ProjectValidatorTest, AcceptsEfmDataProject) {
   EXPECT_TRUE(result.is_valid)
       << (result.errors.empty() ? "" : result.errors.front());
   EXPECT_FALSE(ContainsMessage(result.warnings, "efm_data"));
+}
+
+TEST(ProjectValidatorTest, RejectsUnknownAssetRootInEfmDataImage) {
+  Project project = MakeEfmDataProject();
+  project.laserdisc.efm_data.image = "{nope}/disc.dat";
+  ProjectValidator validator;
+  const ValidationResult result = validator.Validate(project);
+  EXPECT_FALSE(result.is_valid);
+  EXPECT_TRUE(ContainsMessage(result.errors, "unknown asset root 'nope'"));
+  EXPECT_TRUE(ContainsMessage(result.errors, "laserdisc.efm_data.image"));
 }
 
 TEST(ProjectValidatorTest, RejectsEfmDataTogetherWithEfmAudio) {

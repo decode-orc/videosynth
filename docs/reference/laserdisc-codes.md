@@ -207,6 +207,8 @@ Audio/video mode and copy permission, with a SECDED Hamming check digit.
 | X₄ | Audio/video mode — 0–3 standard, 8 = mono dump |
 | X₅ | Hamming check on X₄. Written as given in the hex value; the GUI dialog below computes it |
 
+The value must be exactly six hex digits, with an optional `0x` prefix, a key nibble of `8` and CX nibbles of `DC` or `BA`; anything else is a validation error. X₃, X₄ and X₅ are written as given: the X₅ check digit is not verified, so a status word copied from a real disc is reproduced exactly.
+
 ```yaml
 - code_type: programme_status
   programme_status: "0x8DC000"    # CX on, copy prohibited, stereo
@@ -234,7 +236,7 @@ Disc-specific metadata for the manufacturer.
   users_code: "0x80D234"
 ```
 
-Without a `users_code` value the code is not written. X₁ values of 8–F are reserved and rejected, as is any third nibble other than `D`:
+The value must be exactly six hex digits, with an optional `0x` prefix, and its key nibble must be `8`; anything else is a validation error. Without a `users_code` value the code is not written. X₁ values of 8–F are reserved and rejected, as is any third nibble other than `D`:
 
 ```text
 Laserdisc injection validation error: users_code X1 nibble must be 0-7;
@@ -314,7 +316,7 @@ These are NTSC and PAL-M only, and are mandatory on a compliant NTSC disc alongs
 | Range | 0–79 999 |
 | Update | Second field of each new picture |
 
-Carries the CAV picture number in the 40-bit FM format, advancing with the 24-bit `picture_number`. The number changes on the second field of each new picture (IEC 60857 §10.2.3): a picture's first field still carries the previous picture's number. In a video section that is field 1 of each frame; in a `"2:3"` section it is the first field of each film picture. The first programme picture, with no number before it, carries its own number in both fields.
+Carries the CAV picture number in the 40-bit FM format. Its counter is independent of the 24-bit `picture_number`: give it the same `start_value` as `picture_number` for the two to agree, and note that a later `picture_number` re-anchor (a simulated skip) does not move it. The number changes on the second field of each new picture (IEC 60857 §10.2.3): a picture's first field still carries the previous picture's number. In a video section that is field 1 of each frame; in a `"2:3"` section it is the first field of each film picture. The first programme picture, with no number before it, carries its own number in both fields.
 
 IEC 60857 §10.2.3 requires the FM picture number on lines 10 and 273 throughout the disc, so declare it in the lead-in and lead-out as well as the programme area. In the lead-in the number is always 0. In the lead-out it is frozen on the last picture number of the programme area.
 
@@ -366,7 +368,7 @@ Most codes have a line and field of their own (see [Fields](#fields)). Where two
 
 ## Horizontal timing
 
-`programme_status` (all standards) and `clv_code` (NTSC and PAL-M) begin **0.172H** into the active line — IEC 60856 Figure 14, IEC 60857 Figure 11. All other code types begin at the start of the active line. The offset is applied automatically.
+`programme_status` (all standards) and `clv_code` (NTSC and PAL-M) begin **0.172H** into the active line — IEC 60856 Figure 14, IEC 60857 Figure 11. The 40-bit FM codes (`fm_picture_number`, `fm_programme_time`) begin at **0.215H** (IEC 60857 Figure 13), and the white flag at **0.160H**. All other code types begin at the start of the active line. The offset is applied automatically.
 
 ## Further reading
 

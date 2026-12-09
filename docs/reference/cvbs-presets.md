@@ -17,7 +17,7 @@ cvbs_presets:
 | `sample_encoding_preset` | string | No | See below | `CVBS_U10_4FSC` |
 | `signal_state_preset` | string | No | `STANDARD_STABLE_LOCKED`; `STANDARD_STABLE_UNLOCKED` for `SECAM` | Per standard (see below) |
 | `ntsc_black_setup_ire` | float | No | `7.5`, `0.0` | `7.5` |
-| `secam_field_identification` | bool | No | `true`, `false` | `true` |
+| `secam_field_identification` | bool | No | `true`, `false` (anything else is a parse error) | `true` |
 
 No other key is accepted. In particular there are no `mode`, `field_order`, `field_dominance` or `endianness` keys — field order and dominance follow the standard, and sample data is little-endian. The LaserDisc signal options — the PAL pilot burst and the NTSC VBI burst — are in the [`laserdisc`](laserdisc.md) block.
 
@@ -47,9 +47,9 @@ Only one standard per project. The output resolution follows from it and must no
 | `RAW_S16_28M` | 28 MHz | Signed 16-bit millivolts, resampled from 4fsc |
 | `RAW_S16_40M` | 40 MHz | Signed 16-bit millivolts, resampled from 4fsc |
 
-4fsc rates are 17,734,475 Hz (PAL and SECAM) and 14,318,180 Hz (NTSC/PAL-M). Frames are 709,379 samples (PAL and SECAM) and 477,750 samples (NTSC/PAL-M).
+4fsc rates are 17,734,475 Hz (PAL and SECAM), 14,318,180 Hz (NTSC) and 14,302,448 Hz (PAL-M). Frames are 709,379 samples (PAL and SECAM), 477,750 samples (NTSC) and 477,225 samples (PAL-M, 909 × 525).
 
-**Rule**: 4fsc generation requires a 4fsc encoding *and* the `signal_state_preset` the standard requires (see below).
+**Rule**: `sample_encoding_preset` must be one of the presets above, and `signal_state_preset` must be the value the standard requires (see below).
 
 The LaserDisc [pilot burst](laserdisc.md#pilot_burst) and [VBI burst](laserdisc.md#vbi_burst) reach below sync tip, so they need `CVBS_S16_4FSC` or a raw preset to survive unclipped.
 

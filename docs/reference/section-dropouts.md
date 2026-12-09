@@ -27,7 +27,7 @@ Surface and media degradation, modelled as a Poisson process — short losses sc
 
 | Key | Type | Required | Range | Description |
 |-----|------|----------|-------|-------------|
-| `scale` | int | No | 0–20 | Severity, default `0`. `0` disables, equivalent to omitting the block |
+| `scale` | int | No | 0–20 | Severity, default `0`. `0` disables, equivalent to omitting the block. |
 | `seed` | int | No (required with `anchor: disc`) | any int64 | Fixed RNG seed. Omit for a run-specific seed |
 | `flagged` | bool | No | `true`, `false` | Default `true`. `false` applies the dropouts but leaves them out of the [sidecar](#the-dropout-sidecar); see [`flagged`](#flagged) |
 | `anchor` | string | No | `section`, `disc` | Default `section`. What the dropouts are keyed to; see [`anchor`](#anchor) |
@@ -58,7 +58,7 @@ A real player flags most dropouts, but not all: a defect the RF detector misses 
 
 | Value | Keyed by | Models |
 |-------|----------|--------|
-| `section` (default) | The section and the frame's output position | Dropouts of one playback: a different section, or a later start, draws different ones |
+| `section` (default) | Random: the section index and the frame's output position. Scratch: the section index and the frame's position within the section | Dropouts of one playback: random dropouts change with a different section or a later start; scratches change with the section index only |
 | `disc` | The disc frame (picture number − 1 on CAV) and the seed | A defect of the pressing: every capture with the same seed carries it on the same picture, whichever section and output position the picture lands on |
 
 With `anchor: disc`:
@@ -67,7 +67,7 @@ With `anchor: disc`:
 - **Scratch** events depend on `seed` and the disc frame the section starts on (its `picture_number` `start_value` − 1 on CAV), and each event's lifespan is counted from that frame. A replay section with the same `start_value` therefore repeats the first play's scratches, while a section starting elsewhere on the disc draws its own.
 - `seed` is required, since every capture must draw the same events.
 
-On a disc without picture numbers, the disc frame is the output position plus the project's first-picture offset.
+A frame without a picture number carries on one frame at a time from the frame before it, and frames ahead of the first picture number count back from it. Only on a disc with no picture numbers at all is the disc frame the output position plus the project's first-picture offset.
 
 In a `"2:3"` section with picture numbers, whose pictures are fewer than its frames, the disc frame is the one its first picture falls on in a continuous 2:3 cadence from picture 1 at phase A (picture 9 falls on frame 10), counting on one per frame. A capture that leaves out earlier film reels therefore gives each picture the disc frame it has on the whole disc.
 
@@ -118,6 +118,6 @@ with a single table:
 dropout_run(cvbs_file_id, frame_id, sample_start, sample_count, severity)
 ```
 
-`severity` is `25` for runs entirely within the non-visible VBI and `75` for runs intersecting the active picture.
+`severity` is `25` for a run outside the active picture (in the VBI or horizontal blanking) and `75` for a run inside it. A run that crosses the active-picture boundary is split into two rows: `25` for the part outside, `75` for the part inside.
 
 This is ground truth for every flagged dropout videosynth introduced, with its exact extent, so a dropout detector or concealer can be scored directly against it. Dropouts with `flagged: false` are absent from it.

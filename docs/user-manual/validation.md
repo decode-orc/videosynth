@@ -23,16 +23,20 @@ In the GUI both appear in the **Issues** dock; double-clicking an issue selects 
 
 ### Structure and schema
 
+A value of the wrong type (a non-integer `start_frame`, OSD `x`/`y`/`scale` or dropout `scale`, a non-boolean flag) is a parse error rather than being replaced by the default, and an empty curve list (`[]`) is a parse error too.
+
 Unknown keys are rejected outright, at every level, naming the offending key and the block it is in. A misspelled `duration_frame` fails the project rather than being silently ignored.
 
 ### Presets
 
-- One video standard, one sample encoding, one signal state per project.
+- One video standard, one sample encoding, one signal state per project. An unrecognised `video_standard_preset` is an error.
+- A project must contain at least one section.
 - `sample_encoding_preset` must be one of the four 4fsc presets or `RAW_S16_28M` / `RAW_S16_40M`.
 - `signal_state_preset` must be `STANDARD_STABLE_LOCKED`, or `STANDARD_STABLE_UNLOCKED` for `SECAM`.
 - `SECAM` projects cannot have a project or section `laserdisc:` block or use laserdisc VITS placement; with VITS a warning notes that VITS chroma stays PAL-modulated. `secam_field_identification: false` on another standard is a warning.
 - `ntsc_black_setup_ire` is NTSC/PAL-M only and must be exactly `7.5` or `0.0`.
-- `output.video_path` is required; with `signal_type: yc` it must end in `.cvbsy`.
+- `output.video_path` is required; with `signal_type: yc` it must end in `.cvbsy`. A malformed root token (no closing `}`) or an unknown root name in it is an error. A `video_path` ending in `.meta` is an error, as it would be its own metadata sidecar.
+- `output.signal_type` other than `composite` or `yc` is a validation error.
 - Output resolution is fixed by the standard and must not appear in the project.
 
 ### Sources
@@ -88,7 +92,8 @@ These apply only to a project with a [`laserdisc:`](../reference/laserdisc.md) b
 - `fm_picture_number` `start_value` is allowed only in `programme_area` sections. The lead-in number is always 0 and the lead-out number is the last programme number (IEC 60857 §10.2.3).
 - *Warning*: a CAV section whose picture numbers would pass that maximum, where the number holds at the maximum. The count follows the numbering from section to section and counts pictures, so a `"2:3"` section counts its film frames. It stops at the first section whose length depends on an unknown source length.
 - Chapter numbers are 0–79.
-- `users_code` must be a hex value of at most 24 bits, with X₁ 0–7 and the D digit (bits 15–12) equal to `D`.
+- `users_code` must be exactly six hex digits (optional `0x`), with key nibble `8`, X₁ 0–7 and the D digit (bits 15–12) equal to `D`.
+- `programme_status` must be exactly six hex digits (optional `0x`), with key nibble `8` and CX nibbles `DC` or `BA`. X₃–X₅ are written as given.
 - NTSC and PAL-M discs (any project with `laserdisc.disc_type` set) must carry a `virs` VITS entry.
 - *Warning*: a CAV chapter shorter than 30 frames. Chapters that include a `duration_frames: all` section, and CLV chapters, are not checked.
 
@@ -119,7 +124,7 @@ These apply only to a project with a [`laserdisc:`](../reference/laserdisc.md) b
 - `line_ns`, `field_ns` and `slope_ns` in 0.0–50.0 ns; `line_correlation` in 0.0–0.99; the same for `shared`. Values that are not finite are errors.
 - `shared:` without a `seed` is an error: the pressing layer must be identical in every capture.
 - `include_burst: true` on a SECAM project is an error.
-- A non-numeric value, a non-integer seed, a non-boolean `include_burst`, an unknown key, an empty `line_timing:` block (one with only `line_correlation`, `seed` or `include_burst` counts as empty), an empty `shared:` block, or a top-level `seed` with no capture figure is a parse error.
+- A non-numeric value, a non-integer seed, a non-boolean `include_burst`, an unknown key, an empty `line_timing:` block (one with only `line_correlation`, `seed` or `include_burst` counts as empty), an empty `shared:` block, `line_correlation` without `line_ns`, `field_ns` or `slope_ns`, or a top-level `seed` with no capture figure is a parse error.
 
 ### Luma bandwidth
 
@@ -153,7 +158,7 @@ These apply only to a project with a [`laserdisc:`](../reference/laserdisc.md) b
 - A dropout type with `anchor: disc` needs a `seed`. An `anchor` other than `section` or `disc`, or a non-boolean `flagged`, is a parse error.
 - *Warning*: spread noise with no VITS on the White SNR measurement line.
 - *Warning*: `spread_spectrum` with `noise_spread_db` 0 (no level-dependent term to shape).
-- *Warning*: `noise.shared` on a CAV section without a `picture_number` code (pressing noise falls back to output position).
+- *Warning*: `noise.shared` on a CAV section without a `picture_number` code (its disc position is inferred from the neighbouring numbered frames).
 - *Warning*: scratch lifespan longer than the section.
 
 ### Audio and EFM
@@ -164,7 +169,7 @@ These apply only to a project with a [`laserdisc:`](../reference/laserdisc.md) b
 - `video_audio`: `stream` ≥ 0; the section source is a video, not an EXR still, and has an audio stream at that index.
 - EFM requires PAL, NTSC or PAL-M (not SECAM), at most 79 programme-area sections.
 - EFM data (`laserdisc.efm_data`): not together with `efm_audio`; `image` set; `first_address` and `picture_offset_sectors` in 0–449 999; `q_mode` 4 or 1; a section's `laserdisc.efm_data` needs the project-level block; a PAL section cannot declare both `efm_data` and an audio channel pair. The image must be a whole, non-zero number of 2 048-byte sectors, and sector address 0 (where the EFM programme area starts) must fall at least 12 subcode sections after the start of a `lead_in` section, both checked when generation starts.
-- `output.truth` with OSD overlays in any section is a warning, as the truth does not carry the text. A value other than `true` or `false` is a parse error.
+- `output.truth` with OSD overlays in any section is a warning, as the truth does not carry the text. A non-boolean value is a parse error.
 - `output.audio_container: rf64` on a project with no audio channel pair is a warning, as no audio file is written. A value other than `auto` or `rf64` is a parse error. At generation, `rf64` on audio that RIFF could describe logs a warning, as the files are for testing RF64 readers only.
 - *Warnings*: a non-repeating audio file shorter than its section (the rest is silent); EFM pair not declared by any section; a programme track under 4 s (6 s for the first); no lead-in, so no table of contents; `laserdisc.efm_data` with no section declaring it; on PAL with `efm_audio` or `efm_data`, a `programme_status` code whose audio/video mode is not 2 (IEC 60856 Amd 2 §13.4). At generation, EFM data also warns about image sectors left out (on frames without EFM, or beyond the stream), left-out sectors that are not blank, sectors cut by a frame without EFM, and picture numbers that break the count from the anchor.
 - *Log notes* (information, not warnings): an audio file or soundtrack that is resampled to 48 kHz, and a soundtrack with more than two channels that is downmixed to stereo.

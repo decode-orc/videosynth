@@ -191,6 +191,10 @@ TEST(LineTimingStageTest, ParserRejectsEmptyAndMalformedBlocks) {
       {"line_timing:\n  seed: 4\n  shared: { line_ns: 1.0, seed: 5 }\n",
        "line_timing.seed seeds the capture layer, which sets none of: "
        "line_ns, field_ns, slope_ns."},
+      {"line_timing:\n  line_correlation: 0.5\n  seed: 4\n"
+       "  shared: { line_ns: 1.0, seed: 5 }\n",
+       "line_timing.line_correlation needs one of: line_ns, field_ns, "
+       "slope_ns."},
       {"line_timing:\n  line_ns: fast\n",
        "line_timing.line_ns must be a number."},
       {"line_timing:\n  line_ns: 1.0\n  seed: x\n",

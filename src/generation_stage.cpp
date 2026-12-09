@@ -2920,8 +2920,9 @@ bool GenerationStage::GenerateFrames(
       // and the BuildFrameSchedule enrichment pass.
       const std::array<std::vector<std::string>, 2>& field_texts =
           enrichment->field_osd_texts;
-      const SignalLevels osd_levels =
-          GetSignalLevels(project.cvbs_presets.video_standard_preset);
+      // The project's levels, so NTSC/PAL-M black follows
+      // ntsc_black_setup_ire like the picture's black does.
+      const SignalLevels osd_levels = GetSignalLevels(project.cvbs_presets);
       // SECAM text keeps the undeviated subcarrier rather than blanking it.
       const std::vector<const SampleFixed*>* neutral_chroma_lines =
           resources->secam_encoder != nullptr

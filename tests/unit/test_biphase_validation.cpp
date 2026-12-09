@@ -711,6 +711,98 @@ TEST(BiphaseValidationTest, RejectsUsersCodeExceeding24BitRange) {
   EXPECT_FALSE(r.is_valid);
 }
 
+// Validates a CAV lead-in carrying users_code `value`.
+ValidationResult ValidateUsersCode(const std::string& value) {
+  Project p = MakeBasePalProject();
+  Section s = MakeSection(SectionType::kLeadIn, 938);
+  p.laserdisc.disc_type = "CAV";
+  auto inj = MakeLaserdiscInjection();
+  inj.codes.push_back(MakeCode("lead_in"));
+  auto code = MakeCode("users_code");
+  code.users_code = value;
+  code.users_code_specified = true;
+  inj.codes.push_back(code);
+  s.line_injections.push_back(inj);
+  p.sections.push_back(s);
+  return ProjectValidator().Validate(p);
+}
+
+// Validates a CAV programme section carrying programme_status `value`.
+ValidationResult ValidateProgrammeStatus(const std::string& value) {
+  Project p = MakeBasePalProject();
+  Section s = MakeSection(SectionType::kProgrammeArea, 100);
+  p.laserdisc.disc_type = "CAV";
+  auto inj = MakeLaserdiscInjection();
+  auto code = MakeCode("programme_status");
+  code.programme_status = value;
+  code.programme_status_specified = true;
+  inj.codes.push_back(code);
+  s.line_injections.push_back(inj);
+  p.sections.push_back(s);
+  return ProjectValidator().Validate(p);
+}
+
+bool HasErrorContaining(const ValidationResult& r, const std::string& text) {
+  for (const std::string& error : r.errors) {
+    if (error.find(text) != std::string::npos) {
+      return true;
+    }
+  }
+  return false;
+}
+
+TEST(BiphaseValidationTest, UsersCodeAcceptsTheGeneratorsHexFormats) {
+  for (const char* good : {"0x80D234", "80D234", "0X80d234"}) {
+    const ValidationResult r = ValidateUsersCode(good);
+    EXPECT_TRUE(r.is_valid)
+        << good << ": " << (r.errors.empty() ? "" : r.errors[0]);
+  }
+}
+
+TEST(BiphaseValidationTest, UsersCodeMustBeExactlySixHexDigits) {
+  for (const char* bad : {"0x0D234", "0x80D2345", "0x80G234", ""}) {
+    const ValidationResult r = ValidateUsersCode(bad);
+    EXPECT_FALSE(r.is_valid) << bad;
+    EXPECT_TRUE(HasErrorContaining(r, "exactly six hex digits")) << bad;
+  }
+}
+
+TEST(BiphaseValidationTest, UsersCodeKeyNibbleMustBeEight) {
+  const ValidationResult r = ValidateUsersCode("0x00D234");
+  EXPECT_FALSE(r.is_valid);
+  EXPECT_TRUE(HasErrorContaining(r, "users_code key nibble must be 8"));
+}
+
+TEST(BiphaseValidationTest, ProgrammeStatusAcceptsBothCxPatterns) {
+  for (const char* good : {"0x8DC000", "0x8BA000", "8DC001", "0x8DC127"}) {
+    const ValidationResult r = ValidateProgrammeStatus(good);
+    EXPECT_FALSE(HasErrorContaining(r, "programme_status")) << good;
+  }
+}
+
+TEST(BiphaseValidationTest, ProgrammeStatusMustBeExactlySixHexDigits) {
+  for (const char* bad : {"0x8DC00", "0x8DC0000", "status", "0x8DCZ00"}) {
+    const ValidationResult r = ValidateProgrammeStatus(bad);
+    EXPECT_FALSE(r.is_valid) << bad;
+    EXPECT_TRUE(HasErrorContaining(r, "exactly six hex digits")) << bad;
+  }
+}
+
+TEST(BiphaseValidationTest, ProgrammeStatusKeyNibbleMustBeEight) {
+  const ValidationResult r = ValidateProgrammeStatus("0x0DC000");
+  EXPECT_FALSE(r.is_valid);
+  EXPECT_TRUE(HasErrorContaining(r, "programme_status key nibble must be 8"));
+}
+
+TEST(BiphaseValidationTest, ProgrammeStatusCxNibblesMustBeDcOrBa) {
+  for (const char* bad : {"0x8DA000", "0x8BC000", "0x800000"}) {
+    const ValidationResult r = ValidateProgrammeStatus(bad);
+    EXPECT_FALSE(r.is_valid) << bad;
+    EXPECT_TRUE(HasErrorContaining(r, "must be DC (CX on) or BA (CX off)"))
+        << bad;
+  }
+}
+
 // ─── Task 5.9/5.10: minimum section duration (CAV)
 // ────────────────────────────
 

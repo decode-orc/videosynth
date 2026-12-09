@@ -55,7 +55,7 @@ Must be `progressive`. This is the only implemented section type: a progressive 
 
 The picture content. Must resolve to an existing file that matches a supported progressive profile:
 
-- **EXR** (`.exr`) — single-frame scanline OpenEXR, `R/G/B` `FLOAT`, uncompressed, full-raster windows, standard-matching frame-rate and pixel-aspect metadata.
+- **EXR** (`.exr`) — single-frame OpenEXR, `R/G/B` `FLOAT`, uncompressed, full-raster windows, increasing-Y line order, gamma 1, standard-matching frame-rate and pixel-aspect metadata.
 - **Video** (`.mkv` Matroska or `.mp4` MP4) — any FFmpeg-decodable codec at a constant frame rate of 25 (PAL/SECAM) or 30000/1001 (NTSC/PAL-M). Colour range, matrix, chroma format and bit depth are normalised to BT.601 10-bit 4:2:2 studio swing; field order and sample aspect mismatches are warnings.
 
 The raster must be exactly 720×576 (PAL/SECAM) or 720×486 (NTSC/PAL-M). There is no scaling or frame-rate conversion; a source of any other size or rate is rejected. See [Picture sources](../user-manual/sources.md).
@@ -127,7 +127,7 @@ A [video soundtrack](section-audio.md#video_audio) plays in real time from the r
 
 [Laserdisc codes](laserdisc-codes.md#film-pictures) follow the film pictures. CAV picture numbers count film frames, four in five output frames, and the picture-number codes, picture stop and white flag go on the fields where each film frame starts. The colour sequence still follows the output frames.
 
-Validation: `"2:3"` on PAL or SECAM, or on an EXR still, is an error; so is a source frame rate other than 24000/1001 under `"2:3"`, or 24000/1001 under `video`, and `continue` on the first section or after a section that is not `"2:3"`. `phase` together with `continue`, and `phase` or `continuity` under `video`, are ignored with a warning. An unknown value or key is a parse error. The emitter writes the block only when it differs from the video default.
+Validation: `"2:3"` on PAL or SECAM, or on an EXR still, is an error; so is a source frame rate other than 24000/1001 under `"2:3"`, or 24000/1001 under `video`, and `continue` on the first section or after a section that is not `"2:3"`. `phase` together with `continue`, and `phase` or `continuity: continue` under `video`, are ignored with a warning. An unknown value or key is a parse error. The emitter writes the block only when it differs from the video default or sets `phase`.
 
 ## `laserdisc`
 
@@ -319,7 +319,7 @@ Breakpoints are joined by straight lines in dB, and the first and last values ar
 
 The `domesday` figures were measured on PAL; the curves are in MHz and cycles per row and apply unchanged to NTSC and PAL-M. Measured against the bundled `TESTCARD-F`, the preset's band ratios match the disc's within 0.5 dB in every horizontal band from 0.5 to 5.5 MHz and in the vertical bands 1/4–5/16, 3/8–7/16 and 7/16–1/2 cycles per row. The disc's 5/16–3/8 figure (−1.6 dB) rises above both of its neighbours, which no camera aperture does; the preset is a monotonic roll-off and gives about −8 dB there.
 
-Validation: an out-of-range or non-ascending breakpoint, or a map with neither curve, is an error. A preset name other than `domesday`, a curve that is not a list of numeric pairs, or another key is a parse error.
+Validation: an out-of-range or non-ascending breakpoint, or a map with neither curve (`{}`), is an error. An empty curve list (`[]`), a preset name other than `domesday`, a curve that is not a list of numeric pairs, or another key is a parse error.
 
 ## Section sub-blocks
 

@@ -74,6 +74,7 @@ No other key is accepted in any of these blocks.
 | `spectrum` or `spread_spectrum` without `noise_db` | Parse error |
 | `spread_spectrum` with `noise_spread_db` 0 | Warning: there is no level-dependent term to shape |
 | `shared` without `noise_db` or with `noise_spread_db` | Parse error |
+| `shared` without `noise_seed` | Validation error |
 | `level_term` without `noise_db` or `level_db` | Parse error |
 | Both layers | Their noise values are summed per sample, so the variances add |
 
@@ -92,8 +93,8 @@ A table of `[frequency_mhz, relative_db]` breakpoints describing the shape of th
 
 | Rule | Value |
 |------|-------|
-| Points | At least one |
-| `frequency_mhz` | 0.0 to the 4fsc Nyquist frequency, 2 × f<sub>sc</sub>, strictly ascending: 8.867 MHz (PAL), 7.159 MHz (NTSC), 7.151 MHz (PAL-M). Noise is shaped before the output stage resamples a RAW encoding, so the limit is the same for every `sample_encoding_preset` |
+| Points | At least one; an empty list (`[]`) is a parse error — omit the key for white noise |
+| `frequency_mhz` | 0.0 to the 4fsc Nyquist frequency, 2 × f<sub>sc</sub>, strictly ascending: 8.867 MHz (PAL, SECAM), 7.159 MHz (NTSC), 7.151 MHz (PAL-M). Noise is shaped before the output stage resamples a RAW encoding, so the limit is the same for every `sample_encoding_preset` |
 | `relative_db` | −60.0 to +40.0 |
 
 Between breakpoints the level is a straight line in dB against MHz; below the first point and above the last, the end values are held.
@@ -174,7 +175,7 @@ Fixed seeds are what make multi-source stacking sets meaningful — see [Impairm
 
 The capture layer is keyed by section and output position: two projects with the same seed match only when their timelines match.
 
-The shared layer is keyed by **disc position** only — the CAV picture number when the section carries a `picture_number` code, otherwise the output position plus the project's first-picture offset. Section boundaries and output position play no part. Two captures of one pressing therefore carry identical pressing noise on the same picture even when one starts later, skips, or replays a range of pictures. Consecutive pictures always get different pressing noise, including the repeated pictures of a held still.
+The shared layer is keyed by **disc position** only — the CAV picture number when the frame carries one. A frame without a picture number carries on one frame at a time from the frame before it, and frames ahead of the project's first picture number count back from it; only when no frame of the project carries a picture number is it the output position plus the project's first-picture offset. Section boundaries and output position play no part. Two captures of one pressing therefore carry identical pressing noise on the same picture even when one starts later, skips, or replays a range of pictures. Consecutive pictures always get different pressing noise, including the repeated pictures of a held still.
 
 In a `"2:3"` section with picture numbers, whose pictures are fewer than its frames, the disc position is the frame its first picture falls on in a continuous 2:3 cadence from picture 1 at phase A (picture 9 falls on frame 10), counting on one per frame. A capture that leaves out earlier film reels therefore gives each picture the disc position it has on the whole disc.
 
@@ -182,10 +183,10 @@ Its seed is mixed with a constant specific to the shared layer, so a `shared.noi
 
 The pressing noise is read off the disc with the picture, so the project's [`channel.timing_offset_samples`](channel.md) delays it exactly as it delays the picture: a capture whose offset differs from the rest of its pressing still carries the pressing noise on the same picture samples, and it cancels in the difference of two aligned captures. The capture layer stays on the output sample grid, since nothing else shares it.
 
-On a CAV disc, a section with `shared` but without a `picture_number` code (a lead-in or lead-out, for example) gets a **warning**: its pressing noise falls back to output position and will not line up across captures that start at different points.
+On a CAV disc, a section with `shared` but without a `picture_number` code (a lead-in or lead-out, for example) gets a **warning**: its disc position is inferred from the nearest numbered frames, so its pressing noise lines up across captures only when the gap between the section and those frames is the same in every capture.
 
 ## White SNR measurability
 
-The White SNR figure can only be measured from the picture if a VITS carries a white reference on the measurement line: **PAL frame line 19**, **NTSC frame line 20**.
+The White SNR figure can only be measured from the picture if a VITS carries a white reference on the measurement line: **frame line 19** on 625-line standards (PAL, SECAM), **frame line 20** on 525-line standards (NTSC, PAL-M).
 
 If `noise_spread_db > 0` and no VITS targets that line, a **warning** is emitted. The signal is generated correctly regardless; the warning is about whether an analysis tool will be able to verify the target you asked for.

@@ -74,10 +74,10 @@ Marks the section's frames as carrying the EFM data channel of the project's [`l
 | `code_type` | string | All | Which code — see [laserdisc code types](laserdisc-codes.md) |
 | `start_value` | int | `picture_number`, `fm_picture_number` | Anchors the count for this section (`fm_picture_number`: first programme-area section only; not allowed in `lead_in`/`lead_out`) |
 | `chapter` | int | `chapter_number` | Chapter number 0–79 |
-| `programme_status` | hex string | `programme_status` | 24-bit status word, e.g. `"0x8DC000"` |
-| `users_code` | hex string | `users_code` | 24-bit user's code, e.g. `"0x80D234"` |
+| `programme_status` | hex string | `programme_status` | 24-bit status word: exactly six hex digits, optional `0x` prefix, `8` then `DC` or `BA`, e.g. `"0x8DC000"` |
+| `users_code` | hex string | `users_code` | 24-bit user's code: exactly six hex digits, optional `0x` prefix, `8X₁D…`, e.g. `"0x80D234"` |
 
-No other key is accepted. `code_type` is required on every entry, `start_value` and `chapter` must be integers, and the hex values must be strings.
+No other key is accepted. `code_type` is required on every entry, `start_value` and `chapter` must be integers, and the hex values must be scalars (quote them so YAML keeps them as written).
 
 Each optional field is read only by the code types listed. A field supplied on another code type is accepted by the parser but ignored. A `programme_status` or `users_code` code without its hex value is not written.
 
@@ -92,11 +92,13 @@ The validator checks each `code_type` against the project's `disc_type` **and** 
 In short:
 
 ```text
-lead_in:         lead_in, users_code, fm_white_flag (NTSC)
+lead_in:         lead_in, users_code, fm_picture_number (NTSC/PAL-M, CAV),
+                 fm_white_flag (NTSC/PAL-M)
 programme_area:  picture_number, picture_stop, chapter_number, programme_status,
                  programme_time_code, clv_code, clv_picture_number,
-                 fm_picture_number, fm_programme_time, fm_white_flag (NTSC)
-lead_out:        lead_out, users_code, fm_white_flag (NTSC)
+                 fm_picture_number, fm_programme_time, fm_white_flag (NTSC/PAL-M)
+lead_out:        lead_out, users_code, fm_picture_number (NTSC/PAL-M, CAV),
+                 fm_white_flag (NTSC/PAL-M)
 ```
 
 ### Continuity across sections

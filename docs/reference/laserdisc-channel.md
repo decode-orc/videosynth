@@ -76,7 +76,7 @@ LaserVision video is recorded with its group delay deliberately pre-distorted, a
 | Key | Type | Required | Range | Description |
 |-----|------|----------|-------|-------------|
 | `preset` | string | One of `preset` or `points_ns` | `iec60856_nominal` | A built-in curve |
-| `points_ns` | list of [MHz, ns] pairs | One of `preset` or `points_ns` | 0 MHz to Nyquist, strictly ascending; −1000 to 1000 ns | A custom curve |
+| `points_ns` | list of [MHz, ns] pairs | One of `preset` or `points_ns` | At least one point; 0 MHz to Nyquist, strictly ascending; −1000 to 1000 ns | A custom curve |
 | `scale` | float | No (default 1.0) | −2.0 to 2.0 | Fraction of the curve left in the signal |
 
 `iec60856_nominal` is the nominal pre-distortion of IEC 60856 §9.1.6, relative to 0.5 MHz:
@@ -104,7 +104,7 @@ The replay amplitude response, as a list of `[frequency_mhz, relative_db]` break
 - Frequencies run from 0 MHz to the 4fsc Nyquist frequency (8.87 MHz on 625-line, 7.16 MHz on 525-line) and must be strictly ascending. Levels lie between −60 dB and +20 dB.
 - The response is linear-phase with no delay, so it is independent of `group_delay`.
 - The DC gain is exactly the response at 0 MHz, so with 0 dB there flat levels — blanking, sync tip, flat grey — pass unchanged.
-- A table that is 0 dB everywhere is the identity, and the output is bit-identical to leaving it out.
+- A table that is 0 dB everywhere is the identity, and the output is bit-identical to leaving it out. An empty table (`[]`) is a parse error; omit the key for no response.
 
 ## `response_by_picture`
 
@@ -134,7 +134,7 @@ On still content, field 2 may not register exactly against field 1. A decoder th
 | `x_samples` | float | One of the two | −8.0 to 8.0 | Horizontal offset in 4fsc samples; positive moves field 2 right |
 | `y_lines` | float | One of the two | −4.0 to 4.0 | Vertical offset in frame lines (picture rows); positive moves field 2 down |
 
-- `x_samples` is converted to source pixels across the active window (922 samples for 720 pixels on PAL, 745 for 720 on NTSC and PAL-M).
+- `x_samples` is converted to source pixels across the active window (922 samples for 720 pixels on PAL, 745 for 720 on NTSC, 744 on PAL-M).
 - A whole-number offset is an exact shift of the picture. A fractional offset is a separable 16-tap Kaiser-windowed-sinc interpolation (β = 8), normalised to unit DC gain so flat areas keep their values. Positions beyond the picture take its nearest edge, and results are rounded to the nearest source code.
 - `y_lines: 2` moves field 2 down by one of its own lines.
 - Field 1 is untouched. Zero offsets are the identity, and the output is bit-identical to leaving the key out.

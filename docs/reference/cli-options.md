@@ -52,7 +52,7 @@ Write logs to a file as well as to stderr.
 
 ### `--asset-root <name>=<path>`
 
-Map the `{name}/…` logical asset root to a directory. Repeatable, and can register new roots as well as override the built-in `bundled` and `user` roots.
+Map the `{name}/…` logical asset root to a directory. Repeatable, and can register new roots as well as override the built-in `bundled`, `user` and `output` roots. `{project}` always maps to the project file's directory and cannot be overridden; `--asset-root project=…` is ignored. A relative path is anchored to the project file's directory, not the working directory.
 
 ```bash
 videosynth --project my.yaml \
@@ -62,7 +62,7 @@ videosynth --project my.yaml \
 
 ### `--output-root <path>`
 
-The directory `{output}/…` resolves to. Defaults to the project file's own directory. Shorthand for `--asset-root output=<path>`.
+The directory `{output}/…` resolves to. Defaults to the project file's own directory (or `VIDEOSYNTH_OUTPUT_DIR` when set). Shorthand for `--asset-root output=<path>`; a relative path is anchored to the project file's directory.
 
 ## Environment variables
 
@@ -83,6 +83,8 @@ Command-line options take precedence over the environment. The GUI also looks fo
 | `2` | Invalid command line — unknown option, missing `--project`, a missing or malformed option value, or an unsupported `--log-level`; the usage text is printed |
 
 ## The GUI's options
+
+The CLI has no `--help`: it is an unknown option, so the usage text is printed and the exit code is 2.
 
 `videosynth-gui` accepts `--log-level` and `--log-file`, which override the persisted preferences for that session without changing the saved values, plus `--help` and `--version`. It takes no project path on the command line.
 

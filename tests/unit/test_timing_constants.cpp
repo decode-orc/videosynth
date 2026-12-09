@@ -23,6 +23,18 @@ TEST(TimingConstantsTest, ProvidesPal4fscConstants) {
   EXPECT_DOUBLE_EQ(pal.sample_rate_4fsc_hz, 17734475.0);
 }
 
+TEST(TimingConstantsTest, PalM4fscRateIsLineLockedTo909SamplesPerLine) {
+  const TimingConstants pal_m = GetTimingConstants(Standard::kPalM);
+
+  EXPECT_EQ(pal_m.lines_per_frame, 525);
+  EXPECT_EQ(pal_m.samples_per_line_4fsc, 909);
+  // CVBS File Format Specification, PAL-M: 4 x 525 x (30000/1001) x (909/4).
+  EXPECT_NEAR(pal_m.sample_rate_4fsc_hz, 14302447.55, 0.01);
+  EXPECT_NEAR(
+      pal_m.sample_rate_4fsc_hz / (pal_m.lines_per_frame * pal_m.frame_rate_hz),
+      909.0, 1e-9);
+}
+
 TEST(TimingConstantsTest, ProvidesNtsc4fscConstants) {
   const TimingConstants ntsc = GetTimingConstants(Standard::kNtsc);
 

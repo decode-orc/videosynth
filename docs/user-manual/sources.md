@@ -12,7 +12,7 @@ A single-frame OpenEXR image, used when a section should hold one picture for it
 
 | Requirement | Value |
 |-------------|-------|
-| Container | Scanline OpenEXR, single frame |
+| Container | Single-frame OpenEXR (scanline recommended; tiled files are not rejected) |
 | Channels | `R`, `G`, `B` |
 | Type | `FLOAT` (32-bit) |
 | Compression | None |
@@ -41,8 +41,8 @@ Everything else is either converted or reported:
 
 | Property | Handling |
 |----------|----------|
-| Colour range | Full range (`pc`/`jpeg`, or a `yuvj*` pixel format) is scaled to studio swing. `tv` or untagged is taken as studio swing already. |
-| Colour matrix | BT.709, FCC, SMPTE 240M and BT.2020 are converted to BT.601. `smpte170m`, `bt470bg` or untagged is taken as BT.601. |
+| Colour range | Full range (`pc`/`jpeg`/`full`, or a `yuvj*` pixel format) is scaled to studio swing. `tv` or untagged is taken as studio swing already. |
+| Colour matrix | BT.709, FCC, SMPTE 240M and BT.2020 are converted to BT.601. Any other matrix, including `smpte170m`, `bt470bg` or untagged, is taken as BT.601. |
 | RGB-coded video | Converted to BT.601 studio-swing YCbCr. |
 | Pixel format and bit depth | Any format (4:2:0, 4:4:4, 8–16 bit) is converted to 10-bit 4:2:2. |
 | Colour primaries, transfer | Used as they are — not converted. |
@@ -74,7 +74,7 @@ videosynth ships a set of test patterns in both rasters, addressed through the `
 source: "{bundled}/exr/720x576/100_BARS.exr"
 ```
 
-The layout is `{bundled}/<type>/<raster>/<file>`, where `<type>` is `exr` or `mkv` and `<raster>` is `720x576` or `720x486`.
+The layout is `{bundled}/<type>/<raster>/<file>`, where `<type>` is `exr` or `mkv` (plus `efm` for EFM data sector images) and `<raster>` is `720x576` or `720x486`.
 
 ### Stills (`exr`)
 
@@ -200,7 +200,7 @@ A few combinations are validation errors:
 
 ## Source probing
 
-Validation probes each source file: it opens it, checks it against the profile rules and reads its frame count. A source that does not exist, or does not match a profile, is a validation error naming the reason. For a video, the probe also reads the average frame rate (to detect variable-rate files), the start times and the audio streams (which a [video soundtrack](audio.md#video-soundtracks) channel pair plays). The frame count comes from the container (`nb_frames` in MP4, the duration in Matroska), so probing never decodes the clip.
+Validation probes each source file: it opens it, checks it against the profile rules and reads its frame count. A source that does not exist, or does not match a profile, is a validation error naming the reason. For a video, the probe also reads the average frame rate (to detect variable-rate files), the start times and the audio streams (which a [video soundtrack](audio.md#video-soundtracks) channel pair plays). The frame count comes from the container (`nb_frames` in MP4, the duration in Matroska), so probing normally never decodes the clip; only a container that declares neither a frame count nor a duration needs a counting pass that decodes it.
 
 The colour conversions a video will receive are logged at `info` level during validation, for example:
 
